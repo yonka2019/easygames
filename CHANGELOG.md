@@ -1,5 +1,10 @@
 # Changelog
 
+## [v2.6.0] : 2026-11-30
+
+- Board: Backgammon vs the PC (Easy / Normal / Hard). Standard rules, single game, no doubling cube. Score = fewest turns to win.
+- Home: Board box is now 2×2 wide tiles.
+
 ## [v2.5.1] : 2026-11-27
 
 - Snake: slower. Start step 130 → 175ms, top speed 60 → 95ms.

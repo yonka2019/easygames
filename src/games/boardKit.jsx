@@ -3,7 +3,7 @@ import { useReducedMotion } from 'motion/react'
 import { useGame } from '../components/GameFrame'
 import { Button, Segmented } from '../components/ui'
 
-// Shared bits for the board games (Chess, Checkers, Four in a row): level picker, PC worker, grid keys.
+// Shared bits for the board games (Chess, Checkers, Four in a row, Backgammon): level picker, PC worker, grid keys.
 
 export const LEVELS = [
   { value: 'easy', label: 'Easy' },
@@ -57,8 +57,8 @@ export function usePcTurn(active, think, state, level, onMove, minMs = 600) {
   }, [active, think, state, level, reduce, minMs])
 }
 
-// Top row of a board game: level picker (locked mid-game), move count, `extra` (e.g. a Rules button), new game.
-export function BoardBar({ locked, moves, onNew, extra }) {
+// Top row of a board game: level picker (locked mid-game), move count (`label` names it), `extra` (e.g. a Rules button), new game.
+export function BoardBar({ locked, moves, onNew, extra, label = 'Moves' }) {
   const { variant, setVariant } = useGame()
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -67,7 +67,7 @@ export function BoardBar({ locked, moves, onNew, extra }) {
       </div>
       <div className="flex items-center gap-3 sm:gap-4">
         <span className="text-sm text-muted">
-          Moves <span className="num ml-1 inline-block min-w-[2ch] text-ink">{moves}</span>
+          {label} <span className="num ml-1 inline-block min-w-[2ch] text-ink">{moves}</span>
         </span>
         {extra}
         <Button variant="ghost" onClick={onNew}>

@@ -29,6 +29,7 @@ import {
   StackIcon,
   KanbanIcon,
   ClubIcon,
+  DiceFiveIcon,
 } from '@phosphor-icons/react'
 import { fmtMs, fmtTime } from '../lib/util'
 import { ClaudeFigure } from '../components/ClaudeFigure'
@@ -43,6 +44,7 @@ const credits = (v) => `${v.toLocaleString()} credits`
 const patience = (name) => lazyGame(() => import('./Patience.jsx').then((m) => ({ default: m[name] })))
 const inRow = (v) => `${v} in a row`
 const moves = (v) => `${v} move${v === 1 ? '' : 's'}`
+const turns = (v) => `${v} turn${v === 1 ? '' : 's'}`
 
 // Home group boxes: games with `group` render together in one full-width box.
 export const GROUPS = {
@@ -133,15 +135,21 @@ export const GAMES = [
   },
   {
     id: 'checkers', name: 'Checkers', blurb: 'Jump every PC piece.', group: 'board',
-    cat: 'Classic', icon: CheckerboardIcon, tone: 'plain',
+    cat: 'Classic', icon: CheckerboardIcon, size: 'wide', tone: 'plain',
     better: 'low', variant: 'normal', fmt: moves,
     Component: lazyGame(() => import('./Checkers.jsx')),
   },
   {
     id: 'four', name: 'Four in a row', blurb: 'Line up four discs first.', group: 'board',
-    cat: 'Classic', icon: DotsNineIcon, tone: 'dots',
+    cat: 'Classic', icon: DotsNineIcon, size: 'wide', tone: 'dots',
     better: 'low', variant: 'normal', fmt: moves,
     Component: lazyGame(() => import('./Four.jsx')),
+  },
+  {
+    id: 'backgammon', name: 'Backgammon', blurb: 'Race all 15 checkers home.', group: 'board',
+    cat: 'Classic', icon: DiceFiveIcon, size: 'wide', tone: 'lines',
+    better: 'low', variant: 'normal', fmt: turns,
+    Component: lazyGame(() => import('./Backgammon.jsx')),
   },
   {
     id: 'blackjack', name: 'Blackjack', blurb: 'Beat the dealer to 21.', group: 'cards',
