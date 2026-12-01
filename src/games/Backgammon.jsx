@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useGame } from '../components/GameFrame'
 import { Button, EASE, Kbd, Swap, useEnter } from '../components/ui'
 import { BoardBar, SQ_DARK, SQ_LIGHT, useGridNav, usePc, usePcTurn } from './boardKit'
@@ -100,19 +100,32 @@ function reach(s, left, from) {
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }
 
 function Die({ v, used, delay }) {
+  const reduce = useReducedMotion()
+  // Tumble: random faces while the die spins in, then the rolled one.
+  const [face, setFace] = useState(() => (reduce ? v : die()))
+  useEffect(() => {
+    if (reduce) return
+    let n = 0
+    const id = setInterval(() => {
+      if (++n < 7) return setFace(die())
+      setFace(v)
+      clearInterval(id)
+    }, 70)
+    return () => clearInterval(id)
+  }, [v, reduce])
   return (
     <motion.span
       role="img"
       aria-label={`Die ${v}${used ? ', played' : ''}`}
-      initial={{ opacity: 0, scale: 0.5, rotate: -140 }}
-      animate={{ opacity: used ? 0.3 : 1, scale: 1, rotate: 0 }}
-      transition={{ type: 'spring', stiffness: 380, damping: 22, delay, opacity: { duration: 0.2, delay: used ? 0 : delay } }}
+      initial={{ opacity: 0, scale: 0.4, rotate: -360, y: '-70%' }}
+      animate={{ opacity: used ? 0.3 : 1, scale: 1, rotate: 0, y: 0 }}
+      transition={{ type: 'spring', stiffness: 170, damping: 15, delay, opacity: { duration: 0.2, delay: used ? 0 : delay } }}
       className="relative aspect-square h-[62%] rounded-[20%] bg-ink"
     >
       {/* Inset, not padding: a % padding would follow the parent's width, not the die's. */}
       <span className="absolute inset-[15%] grid grid-cols-3 grid-rows-3 gap-[8%]">
         {Array.from({ length: 9 }, (_, i) => (
-          <span key={i} className={`rounded-full ${PIPS[v].includes(i) ? 'bg-bg' : ''}`} />
+          <span key={i} className={`rounded-full ${PIPS[face].includes(i) ? 'bg-bg' : ''}`} />
         ))}
       </span>
     </motion.span>
@@ -147,6 +160,7 @@ export default function Backgammon() {
   const [game, setGame] = useState(0)
   const [isNew, setIsNew] = useState(false)
   const ringAt = useRef(0)
+  const was = useRef(new Map()) // checker id -> where it sat last render, its slide time, its move count
 
   const put = (next) => {
     live.current = next
@@ -197,7 +211,7 @@ export default function Backgammon() {
     if (g.phase === 'roll' && g.turn === 2) [ms, run] = [700, () => roll(2)]
     else if (g.phase === 'pass') [ms, run] = [1400, pass]
     else if (g.phase === 'end') [ms, run] = [600, pass]
-    else if (g.phase === 'move' && g.turn === 2 && g.plan?.length) [ms, run] = [520, () => step(2, [g.plan[0]], g.plan.slice(1))]
+    else if (g.phase === 'move' && g.turn === 2 && g.plan?.length) [ms, run] = [760, () => step(2, [g.plan[0]], g.plan.slice(1))]
     if (!run) return
     const id = setTimeout(run, ms)
     return () => clearTimeout(id)
@@ -207,6 +221,7 @@ export default function Backgammon() {
 
   const newGame = useCallback(() => {
     live.current = fresh()
+    was.current = new Map()
     setG(live.current)
     setSel(null)
     setIsNew(false)
@@ -252,6 +267,15 @@ export default function Backgammon() {
     })
   })
   discs.sort((a, b) => a.id - b.id)
+  // Slide time grows with the distance (a fixed 300ms made a cross-board move look like a jump).
+  // A real move, not a stack squeezing, also lifts the checker (`hops` re-keys the lift animation).
+  for (const d of discs) {
+    const w = was.current.get(d.id)
+    const far = w ? Math.hypot(d.x - w.x, d.y - w.y) : 0
+    d.ms = far ? Math.min(820, Math.round(320 + far * 45)) : (w?.ms ?? 320)
+    d.hops = (w?.hops ?? 0) + (far > 0.95 ? 1 : 0)
+    was.current.set(d.id, { x: d.x, y: d.y, ms: d.ms, hops: d.hops })
+  }
   // Landing markers: the next free place on each lit spot (on top of a blot it hits).
   const marks = [...targets.keys()].map((sp) => {
     const st = g.at[sp]
@@ -338,13 +362,15 @@ export default function Backgammon() {
             {discs.map((d) => (
               <div
                 key={d.id}
-                className="absolute left-0 top-0 h-[8.3333%] w-[7.1429%] p-[0.5%] transition-[translate] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
-                style={{ translate: `${d.x * 100}% ${d.y * 100}%`, zIndex: d.id === g.last ? 40 : d.z }}
+                className="absolute left-0 top-0 h-[8.3333%] w-[7.1429%] p-[0.5%] transition-[translate] ease-[cubic-bezier(0.45,0,0.2,1)]"
+                style={{ translate: `${d.x * 100}% ${d.y * 100}%`, zIndex: d.id === g.last ? 40 : d.z, transitionDuration: `${d.ms}ms` }}
               >
-                <span
-                  className={`grid size-full place-items-center rounded-full transition-[scale,box-shadow] duration-200 ${isMine(d.id) ? 'bg-accent' : 'bg-danger'} ${d.pick ? DISC_PICK : DISC}`}
-                >
-                  <span className={`size-1/4 rounded-full bg-accent-ink transition-opacity duration-200 ${d.hint ? 'opacity-60' : 'opacity-0'}`} />
+                <span key={d.hops} className={`block size-full ${d.hops ? 'hop' : ''}`} style={{ '--hop': `${d.ms}ms` }}>
+                  <span
+                    className={`grid size-full place-items-center rounded-full transition-[scale,box-shadow] duration-200 ${isMine(d.id) ? 'bg-accent' : 'bg-danger'} ${d.pick ? DISC_PICK : DISC}`}
+                  >
+                    <span className={`size-1/4 rounded-full bg-accent-ink transition-opacity duration-200 ${d.hint ? 'opacity-60' : 'opacity-0'}`} />
+                  </span>
                 </span>
               </div>
             ))}

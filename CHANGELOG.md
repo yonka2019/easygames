@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2.6.1] : 2026-12-01
+
+- Backgammon: checkers now slide and lift (they used to jump), dice tumble when rolled.
+
 ## [v2.6.0] : 2026-11-30
 
 - Board: Backgammon vs the PC (Easy / Normal / Hard). Standard rules, single game, no doubling cube. Score = fewest turns to win.
