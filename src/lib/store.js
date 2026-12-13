@@ -14,9 +14,10 @@ function read() {
 // v2.2: Casino modes became standalone games. "casino:<mode>" scores move to "<mode>" (once).
 // v2.9: Bug hunt's maze scores levels now (slot "bughunt:mazes"); the old "bughunt:maze" times are dropped.
 // v2.10: Bug hunt's arena scores the top wave (slot "bughunt:arena"); the old "bughunt:survival" kills are dropped.
+// v2.10.1: Parkour keeps no checkpoint between visits any more; the "_parkour" save of v2.10.0 is dropped.
 function migrate(data) {
   const old = Object.keys(data).filter((k) => k.startsWith('casino:'))
-  const gone = ['bughunt:maze', 'bughunt:survival'].filter((k) => k in data)
+  const gone = ['bughunt:maze', 'bughunt:survival', '_parkour'].filter((k) => k in data)
   if (gone.length) {
     for (const k of gone) delete data[k]
     if (!old.length) write(data)
@@ -58,6 +59,18 @@ export function submitScore(id, variant, value, better = 'high') {
   return { best: isNew ? value : prev, isNew }
 }
 
+// Live record (a run that never ends, Parkour): raises the best only, no play counted. Returns { best, isNew }.
+export function raiseBest(id, variant, value, better = 'high') {
+  const data = read()
+  const key = slot(id, variant)
+  const prev = data[key]?.best ?? null
+  const isNew = prev === null || (better === 'high' ? value > prev : value < prev)
+  if (!isNew) return { best: prev, isNew }
+  data[key] = { best: value, plays: data[key]?.plays ?? 0 }
+  write(data)
+  return { best: value, isNew }
+}
+
 export function getValue(name, fallback) {
   return read()[`_${name}`] ?? fallback
 }
@@ -75,9 +88,9 @@ export function clearValue(name) {
   write(data)
 }
 
-// Progress, not a score: Reset clears it, but on its own it does not show the Reset button. Each game also has its own
-// "Reset checkpoint" (Bug hunt's maze level, Parkour's checkpoint { seed, pad, stage }).
-const PROGRESS = ['_bughuntLevel', '_parkour']
+// Progress, not a score: Reset clears it, but on its own it does not show the Reset button. Bug hunt also has its own
+// "Reset checkpoint" for it (the maze level).
+const PROGRESS = ['_bughuntLevel']
 
 // True when any score is stored (any mode's score, streaks).
 export function hasScores() {

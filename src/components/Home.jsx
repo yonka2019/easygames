@@ -113,11 +113,9 @@ function Tile({ game, best, index, lit, wait }) {
       <div className={`mt-auto pt-6 ${Cover ? 'sm:max-w-[40%]' : ''}`}>
         <h3 className={`font-semibold tracking-tight ${feature || Cover ? 'text-2xl md:text-3xl' : 'text-lg'}`}>{game.name}</h3>
         <p className="mt-1 text-sm text-muted">{game.blurb}</p>
-        {!game.noScore && (
-          <p className={`num mt-3 text-sm ${best === null ? 'text-muted' : 'text-accent'}`}>
-            {best === null ? 'No score yet' : `Best ${game.fmt(best)}`}
-          </p>
-        )}
+        <p className={`num mt-3 text-sm ${best === null ? 'text-muted' : 'text-accent'}`}>
+          {best === null ? 'No score yet' : `Best ${game.fmt(best)}`}
+        </p>
       </div>
     </motion.a>
   )

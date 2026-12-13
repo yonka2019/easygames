@@ -89,15 +89,17 @@ export const GAMES = [
     Component: lazyGame(() => import('./PulseRun.jsx')),
   },
   {
-    // A pair of wide tiles under Jumper (one row). First-person movement like the surf / KZ mods; endless, no saved
-    // records (noScore: no best pill, the tile says what it needs).
+    // A pair of wide tiles under Jumper (one row). First-person movement like the surf / KZ mods; endless. Score =
+    // distance (Surfer: at the fall; Parkour: live, saved as you pass your best).
     id: 'surfer', name: 'Surfer', blurb: 'Surf endless ramps. Strafe to stay on.',
-    cat: 'Reflex', icon: WavesIcon, size: 'wide', tone: 'lines', noScore: true,
+    cat: 'Reflex', icon: WavesIcon, size: 'wide', tone: 'lines',
+    better: 'high', fmt: (v) => `${v.toLocaleString()} m`,
     Component: strafe('SurferGame'),
   },
   {
-    id: 'parkour', name: 'Parkour', blurb: 'Endless jumps. Bhop, strafe, save a spot.',
-    cat: 'Reflex', icon: PersonSimpleRunIcon, size: 'wide', tone: 'dots', noScore: true,
+    id: 'parkour', name: 'Parkour', blurb: 'Endless jumps. Bhop, strafe, go far.',
+    cat: 'Reflex', icon: PersonSimpleRunIcon, size: 'wide', tone: 'dots',
+    better: 'high', fmt: (v) => `${v.toLocaleString()} m`,
     Component: strafe('ParkourGame'),
   },
   {

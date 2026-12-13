@@ -3,16 +3,16 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { CornersInIcon, CornersOutIcon } from '@phosphor-icons/react'
 import { useGame } from '../components/GameFrame'
 import { Button, EASE, IconSwap, IconToggle, Kbd, Swap } from '../components/ui'
-import { clearValue, getValue, setValue } from '../lib/store'
 import { cssVar } from '../lib/util'
-import { meters, newRun, resumeAt, seeded, speedOf, step } from './strafeLogic'
+import { meters, newRun, speedOf, step } from './strafeLogic'
 import { createStrafeGL } from './strafeGL'
 import { fullWidth, shellClass, useFullScreen } from './useFullScreen'
 
 // Surfer + Parkour: first-person movement like the classic surf / KZ mods (rules in strafeLogic, 3D in strafeGL).
-// Endless generated worlds, no saved records (the player asked for none). Surfer: a fall ends the run. Parkour:
-// infinite; stage pads are the checkpoints (arrows on them point the way), a fall sends you back to the last one. The
-// checkpoint is saved ({ seed, pad, stage }: the same seed rebuilds the same course), so Play continues there later.
+// Endless generated worlds; score = distance (m). Surfer: a fall (or End run) ends the run and saves it. Parkour:
+// infinite; stage pads are the checkpoints (arrows on them point the way), a fall sends you back to the last one.
+// Nothing is kept between visits (the user removed the saved checkpoint): every visit is a fresh course. Its record
+// is live: saved as you pass your best (the first pass in a run pops the Best pill with a small burst).
 // The world lives in a ref, stepped by a rAF loop; speed / distance are written to the DOM directly each frame.
 const VW = 16
 const VH = 10
@@ -32,37 +32,19 @@ const TEXT = {
   kz: { tip: 'Jump block to block. Pads are checkpoints.' },
 }
 
-// Parkour's saved checkpoint, or null (none, or not a usable one).
-const loadCp = () => {
-  const v = getValue('parkour', null)
-  return v && Number.isInteger(v.seed) && Number.isInteger(v.pad) && v.stage > 0 ? v : null
-}
-// A fresh world (Parkour: on its own seed, kept for the save), or the saved checkpoint's course with you on its pad.
-function makeRun(mode, cp) {
-  if (mode !== 'kz') return newRun(mode)
-  if (cp) {
-    const g = newRun('kz', seeded(cp.seed))
-    g.seed = cp.seed
-    if (resumeAt(g, cp.pad)) return g
-  }
-  const seed = (Math.random() * 2 ** 31) | 0
-  const g = newRun('kz', seeded(seed))
-  g.seed = seed
-  return g
-}
-
 function StrafeGame({ mode }) {
-  const { ended } = useGame()
+  const { ended, report, record, best } = useGame()
+  const bestRef = useRef(best)
+  bestRef.current = best
+  const recordRef = useRef(record)
+  recordRef.current = record
+  const popped = useRef(false) // Parkour: this run already beat the record once (popped)
   const reduce = useReducedMotion()
   const box = useRef(null)
   const canvas = useRef(null)
   const view = useRef(null)
-  // Parkour: the checkpoint saved last (Play continues there).
-  const [saved, setSaved] = useState(() => (mode === 'kz' ? loadCp() : null))
-  const savedRef = useRef(saved)
-  savedRef.current = saved
   const game = useRef(null)
-  if (!game.current) game.current = makeRun(mode, saved)
+  if (!game.current) game.current = newRun(mode)
   const accent = useRef([200, 240, 90])
   // look = mouse turn this frame; jump = a fresh press this frame.
   const inp = useRef({ keys: new Set(), look: 0, lookY: 0, jump: false })
@@ -115,9 +97,16 @@ function StrafeGame({ mode }) {
     }
   }
 
+  // Parkour: save the distance if it beats the record (quiet; the loop pops the pill the first time).
+  const keepFar = useCallback(() => {
+    const m = meters(game.current.far)
+    if (mode === 'kz' && m > 0) recordRef.current(m)
+  }, [mode])
+
   const start = useCallback((e) => {
     // The world behind the start panel is the one you play (only a used one is replaced).
-    if (statusRef.current !== 'idle' || game.current.t > 0) game.current = makeRun(mode, savedRef.current)
+    if (statusRef.current !== 'idle' || game.current.t > 0) game.current = newRun(mode)
+    popped.current = false
     clearInput()
     setNote(null)
     setStat('run')
@@ -126,11 +115,12 @@ function StrafeGame({ mode }) {
 
   const pause = useCallback(() => {
     if (statusRef.current !== 'run') return
+    keepFar()
     clearInput()
     document.exitPointerLock?.()
     pausedAt.current = performance.now()
     setStat('pause')
-  }, [])
+  }, [keepFar])
 
   const resume = useCallback((e) => {
     if (statusRef.current !== 'pause') return
@@ -138,44 +128,36 @@ function StrafeGame({ mode }) {
     if (byMouse(e)) lock()
   }, [])
 
-  // Surfer: a fall ends the run (no record kept; the grey ring plays). Parkour never ends by itself.
+  // Surfer: a fall (or End run) ends the run; the distance is the score (0 m = no score, the grey ring). Parkour never
+  // ends by itself.
   const finish = useCallback(() => {
     const g = game.current
-    setFinal({ m: meters(g.far), top: Math.round(g.top) })
-    ended()
+    const m = meters(g.far)
+    const r = m > 0 ? report(m) : (ended(), null)
+    setFinal({ m, top: Math.round(g.top), fell: g.over === 'fell', isNew: !!r?.isNew })
     clearInput()
     document.exitPointerLock?.()
     setStat('over')
-  }, [ended])
+  }, [ended, report])
 
-  // Parkour: forget the saved checkpoint.
-  const forget = () => {
-    clearValue('parkour')
-    setSaved(null)
-  }
-  // Parkour: a fresh course (from the pause panel); the old checkpoint goes.
+  // Parkour: a fresh course (from the pause panel).
   const restart = useCallback(
     (e) => {
-      clearValue('parkour')
-      setSaved(null)
-      game.current = makeRun(mode, null)
+      keepFar()
+      game.current = newRun(mode)
+      popped.current = false
       clearInput()
       setNote(null)
       setStat('run')
       if (byMouse(e)) lock()
     },
-    [mode],
+    [mode, keepFar],
   )
 
-  const { shell, full, win, winRef, setWin, toggle: toggleFull } = useFullScreen(pause)
+  // Parkour: leaving the page keeps the distance too.
+  useEffect(() => () => keepFar(), [keepFar])
 
-  // Start panel: delete the saved checkpoint, a fresh course shows behind the panel.
-  const resetCp = () => {
-    if (!window.confirm('Delete the saved checkpoint?')) return
-    forget()
-    game.current = makeRun(mode, null)
-    draw()
-  }
+  const { shell, full, win, winRef, setWin, toggle: toggleFull } = useFullScreen(pause)
 
   useEffect(() => {
     accent.current = hex(cssVar('--accent'))
@@ -201,7 +183,7 @@ function StrafeGame({ mode }) {
     let id
     let last = performance.now()
     let seen = game.current.note
-    let cpAt = game.current.cp?.pad
+    let savedAt = 0
     const loop = (now) => {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000))
       last = now
@@ -225,13 +207,19 @@ function StrafeGame({ mode }) {
       i.lookY = 0
       i.jump = false
       draw()
-      // Parkour: a new checkpoint is saved at once (a closed tab keeps it).
-      if (g.cp && g.cp.pad !== cpAt) {
-        cpAt = g.cp.pad
-        if (g.cp.stage > 0) {
-          const v = { seed: g.seed, pad: g.cp.pad, stage: g.cp.stage }
-          setValue('parkour', v)
-          setSaved(v)
+      // Parkour: live record. Past your best: the first time in a run pops the pill, then it is saved once a second.
+      if (mode === 'kz') {
+        const m = meters(g.far)
+        const b = bestRef.current
+        if (m > 0 && (b === null || m > b)) {
+          if (b !== null && !popped.current) {
+            popped.current = true
+            savedAt = now
+            recordRef.current(m, { pop: true })
+          } else if (now - savedAt > 1000) {
+            savedAt = now
+            recordRef.current(m)
+          }
         }
       }
       if (g.note !== seen) {
@@ -246,7 +234,7 @@ function StrafeGame({ mode }) {
     }
     id = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(id)
-  }, [status, draw, finish])
+  }, [status, draw, finish, mode])
 
   useEffect(() => {
     if (!note) return
@@ -414,9 +402,10 @@ function StrafeGame({ mode }) {
                     <p className="text-sm text-muted">Needs WebGL.</p>
                   ) : status === 'over' && final ? (
                     <div className="text-center">
-                      <p className="text-2xl font-semibold tracking-tight">{TEXT.surf.fell}</p>
+                      <p className="text-2xl font-semibold tracking-tight">{final.fell ? TEXT.surf.fell : 'Run ended'}</p>
                       <p className="num mt-1 text-muted">
                         {final.m} m, top speed {final.top}
+                        {final.isNew ? ', new best' : ''}
                       </p>
                       <Button className="mt-4" onClick={start}>
                         Play again
@@ -440,7 +429,7 @@ function StrafeGame({ mode }) {
                       {coarse && <p className="mt-1 text-xs text-muted">Needs a keyboard and mouse.</p>}
                       <div className="mt-4 flex justify-center gap-2">
                         <Button className="h-11 px-6" onClick={start}>
-                          {kz && saved ? `Continue checkpoint ${saved.stage}` : 'Play'}
+                          Play
                         </Button>
                         {!full && (
                           <Button variant="ghost" className="h-11 bg-surface" onMouseDown={(e) => e.preventDefault()} onClick={toggleFull}>
@@ -449,17 +438,6 @@ function StrafeGame({ mode }) {
                           </Button>
                         )}
                       </div>
-                      {kz && saved && (
-                        // Mouse click keeps focus off it, so Enter still plays.
-                        <button
-                          type="button"
-                          className="mt-3 block w-full text-xs text-muted underline-offset-2 transition-colors hover:text-ink hover:underline"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={resetCp}
-                        >
-                          Reset checkpoint
-                        </button>
-                      )}
                       <p className="mt-2 text-xs text-muted">or press Enter</p>
                     </div>
                   )}

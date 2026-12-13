@@ -589,28 +589,6 @@ const PAD_PITCH = -0.3
 const padYaw = (b, yaw) => (b.arrow ? Math.atan2(b.arrow[1], b.arrow[0]) : yaw)
 const onPad = (b) => [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, b.max[2] + HULL[2]]
 
-// Parkour: rebuild a saved course (same seed = same course) up to its checkpoint pad and stand there. False when that
-// pad isn't there (old or broken save).
-export function resumeAt(g, pad) {
-  while (g.ids <= pad && g.ids < 200000) kzNext(g)
-  const b = g.brushes.find((q) => q.id === pad && q.kind === 'pad')
-  if (!b) return false
-  if (g.gen.last === b) kzNext(g) // the block after it points its arrows
-  const p = g.p
-  p.pos = onPad(b)
-  p.prev = p.pos
-  p.vel = [0, 0, 0]
-  p.yaw = padYaw(b, 0)
-  p.pitch = PAD_PITCH
-  g.cp = { pos: p.pos, yaw: p.yaw, pitch: PAD_PITCH, pad: b.id, stage: b.stage }
-  g.far = p.pos[0]
-  p.ground = null
-  categorize(g, p)
-  g.on = p.ground
-  extend(g)
-  return true
-}
-
 export function teleport(g, text = 'Back to checkpoint') {
   const p = g.p
   p.pos = g.cp.pos

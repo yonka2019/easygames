@@ -441,13 +441,14 @@ export default function BugHunt() {
     clearValue('bughuntLevel')
     setSaved(1)
   }
-  const link = 'text-xs text-muted underline-offset-2 transition-colors hover:text-ink hover:underline'
+  const link = 'text-xs underline-offset-2 transition-colors hover:underline'
   const fromOne = (
     <div className="mt-3 flex justify-center gap-4">
-      <button type="button" className={link} onMouseDown={(e) => e.preventDefault()} onClick={(e) => start(e, 1)}>
+      <button type="button" className={`${link} text-muted hover:text-ink`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => start(e, 1)}>
         From level 1
       </button>
-      <button type="button" className={link} onMouseDown={(e) => e.preventDefault()} onClick={resetCp}>
+      {/* Red: it deletes the saved level. */}
+      <button type="button" className={`${link} text-danger hover:brightness-125`} onMouseDown={(e) => e.preventDefault()} onClick={resetCp}>
         Reset checkpoint
       </button>
     </div>

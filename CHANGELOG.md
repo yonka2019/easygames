@@ -1,5 +1,11 @@
 # Changelog
 
+## [v2.11.0] : 2026-12-13
+
+- Surfer and Parkour: best distance saved (Surfer at the fall or End run, Parkour live as you go). Shown on the game page and the home tile.
+- Parkour: no checkpoint kept between visits; every visit is a fresh course (an old saved checkpoint is deleted).
+- Bug hunt: the Reset checkpoint link is red.
+
 ## [v2.10.0] : 2026-12-13
 
 - New games: Surfer and Parkour, first-person surf ramps and KZ jumps (bunny hop, air strafe). Endless, no records. Surfer's course bends; Parkour's pads are checkpoints with arrows, kept between visits (Reset checkpoint).
