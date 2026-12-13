@@ -334,7 +334,7 @@ export default function Dino() {
                   </div>
                 ) : (
                   <button type="button" onClick={start} className="rounded-xl border border-line bg-surface/90 px-4 py-2 text-sm">
-                    Press <Kbd>Space</Kbd> or tap to run
+                    Press <Kbd>Space</Kbd> to run
                   </button>
                 )}
               </Swap>
@@ -343,7 +343,7 @@ export default function Dino() {
         </AnimatePresence>
       </div>
       <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm text-muted">
-        <Kbd>Space</Kbd> or <Kbd>↑</Kbd> jump (hold = higher). <Kbd>↓</Kbd> duck. Swipe down on touch.
+        <Kbd>Space</Kbd> or <Kbd>↑</Kbd> jump (hold = higher). <Kbd>↓</Kbd> duck.
       </p>
     </div>
   )

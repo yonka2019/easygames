@@ -200,3 +200,42 @@ export function Kbd({ children }) {
     <kbd className="num rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] text-ink">{children}</kbd>
   )
 }
+
+// Square icon button for a game bar (Bug hunt, Surfer, Parkour). A mouse click keeps focus where it was, so Enter /
+// Space still start.
+export function IconToggle({ label, title, pressed, disabled, onClick, children }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={pressed}
+      title={title}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={`grid size-[42px] place-items-center rounded-xl border border-line bg-surface transition-[color,opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 disabled:opacity-35 ${pressed ? 'text-accent' : 'text-muted hover:text-ink'}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+// Cross-fades between icons (both sit in one grid cell, so the button never resizes).
+export function IconSwap({ k, children }) {
+  return (
+    <span className="grid">
+      <AnimatePresence initial={false}>
+        <motion.span
+          key={k}
+          className="col-start-1 row-start-1 grid place-items-center"
+          initial={{ opacity: 0, scale: 0.6 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.6 }}
+          transition={{ duration: 0.2, ease: EASE }}
+        >
+          {children}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  )
+}

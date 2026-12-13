@@ -38,8 +38,14 @@ export function FinishBurst({ burst }) {
   const reduce = useReducedMotion()
   if (!burst || reduce) return null
   const { kind } = burst
+  // Spans the page gutters and clips sideways there (clip, not hidden: no scroll container), so the burst
+  // never widens a phone page. Desktop has room for the whole burst; vertical overflow stays visible.
   return (
-    <div key={burst.id} aria-hidden="true" className="pointer-events-none absolute inset-0 z-30 grid place-items-center">
+    <div
+      key={burst.id}
+      aria-hidden="true"
+      className="pointer-events-none absolute -inset-x-4 inset-y-0 z-30 grid place-items-center overflow-x-clip md:-inset-x-8"
+    >
       <div className="relative size-0">
         <motion.span
           className={`absolute -left-10 -top-10 size-20 rounded-full border-2 ${kind === 'end' ? 'border-muted' : 'border-accent'}`}

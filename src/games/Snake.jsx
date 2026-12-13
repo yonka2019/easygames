@@ -294,7 +294,7 @@ export default function Snake() {
                 {status === 'idle' ? (
                   <>
                     <PathIcon size={44} weight="duotone" className="mx-auto text-accent" />
-                    <p className="mt-4 text-muted">Press an arrow key or swipe to start.</p>
+                    <p className="mt-4 text-muted">Press an arrow key to start.</p>
                   </>
                 ) : (
                   <>

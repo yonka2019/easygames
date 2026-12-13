@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useReducedMotion } from 'motion/react'
 import { useGame } from '../components/GameFrame'
-import { Button, Segmented } from '../components/ui'
+import { Button, EASE, Segmented } from '../components/ui'
 
 // Shared bits for the board games (Chess, Checkers, Four in a row, Backgammon): level picker, PC worker, grid keys.
 
@@ -12,6 +12,28 @@ export const LEVELS = [
 ]
 
 export { SQ_DARK, SQ_LIGHT } from './chessPieces'
+
+// Piece slides on an 8x8 board (Chess, Checkers). Time grows with the distance: ≈255ms for 1 square, 600ms
+// across the board, ease-in-out (SLIDE). A fixed 300ms expo-out slide was 73% done in 3 frames: it read as a jump.
+export const sqDist = (a, b) => Math.hypot((a & 7) - (b & 7), (a >> 3) - (b >> 3))
+export const slideMs = (squares) => Math.min(600, Math.round(200 + 55 * squares))
+export const SLIDE = 'transition-[translate] ease-[cubic-bezier(0.45,0,0.2,1)]'
+
+// Sets `ms` on each piece ({ id, sq }): its slide time from where it sat last render. `was` = useRef(new Map()).
+// Unmoved pieces keep their last time (StrictMode renders twice; the second render must match the first).
+export function timeSlides(was, pieces) {
+  for (const pc of pieces) {
+    const w = was.current.get(pc.id)
+    const far = w ? sqDist(pc.sq, w.sq) : 0
+    pc.ms = far ? slideMs(far) : (w?.ms ?? slideMs(1))
+    was.current.set(pc.id, { sq: pc.sq, ms: pc.ms })
+  }
+}
+
+// Exit of a taken piece: fades as the taker arrives (`custom` on AnimatePresence = the taker's slide ms).
+export const TAKEN = {
+  gone: (ms = 0) => ({ opacity: 0, scale: 0.4, transition: { duration: 0.25, ease: EASE, delay: ms / 2000 } }),
+}
 
 // Asks the board worker for the PC's move: think(state, level) -> Promise<move>. Only the latest question resolves.
 export function usePc(game) {

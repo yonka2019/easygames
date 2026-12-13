@@ -1,5 +1,35 @@
 # Changelog
 
+## [v2.10.0] : 2026-12-13
+
+- New games: Surfer and Parkour, first-person surf ramps and KZ jumps (bunny hop, air strafe). Endless, no records. Surfer's course bends; Parkour's pads are checkpoints with arrows, kept between visits (Reset checkpoint).
+- New game: Jumper, an endless 2D parkour runner (jump, double jump, slide), a new biome every 150 m.
+- Bug hunt: jump + bunny hop, full screen (85% of the screen, smaller touch controls), camera motion on/off, death fall. Maze: keys open the gate, Continue from the saved level, Reset checkpoint. Survival is now Arena, scored by the top wave (old kill scores dropped).
+- Home: live Jumper, Surfer and Parkour tiles, new hero text. Dark theme only. No touch hints.
+
+## [v2.9.0] : 2026-12-10
+
+- Bug hunt Maze: endless levels, each bigger and harder (more bugs, faster, harder bites), with halls and pillars. Score = levels cleared; old Maze best times are dropped.
+- Bug hunt: flat view instead of a blank screen when 3D is lost. Home tile view less stretched.
+- Home: Claude run tile plays the game live in the background.
+- Chess, Checkers, 2048: pieces slide (longer moves take longer) instead of jumping.
+- Math sprint: level can be changed after a run. A 0 result no longer counts as a play. Phone pages no longer scroll sideways on a finish burst.
+
+## [v2.8.0] : 2026-12-10
+
+- Home: Bug hunt tile shows the game live in 3D. Claude run moved right under it.
+- Bug hunt: End run button in the pause panel (survival keeps the kills). Skull icon.
+
+## [v2.7.0] : 2026-12-10
+
+----------- ENV CHANGES -------------
+- `VITE_BUGHUNT_NAME` (new, optional): shown name of the Bug hunt game. Empty = `Bug hunt`. Build-time `.env` or Docker runtime.
+---------------------------------------
+
+- New game: Bug hunt, a first-person 3D shooter. Survival (score = kills) or Maze (score = time to the gate).
+- Mouse look, keys, touch controls. Flat view when WebGL is missing.
+- Home: Bug hunt tile right under Type race, live 3D demo in the hero.
+
 ## [v2.6.1] : 2026-12-01
 
 - Backgammon: checkers now slide and lift (they used to jump), dice tumble when rolled.

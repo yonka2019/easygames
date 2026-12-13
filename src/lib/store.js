@@ -12,8 +12,15 @@ function read() {
 }
 
 // v2.2: Casino modes became standalone games. "casino:<mode>" scores move to "<mode>" (once).
+// v2.9: Bug hunt's maze scores levels now (slot "bughunt:mazes"); the old "bughunt:maze" times are dropped.
+// v2.10: Bug hunt's arena scores the top wave (slot "bughunt:arena"); the old "bughunt:survival" kills are dropped.
 function migrate(data) {
   const old = Object.keys(data).filter((k) => k.startsWith('casino:'))
+  const gone = ['bughunt:maze', 'bughunt:survival'].filter((k) => k in data)
+  if (gone.length) {
+    for (const k of gone) delete data[k]
+    if (!old.length) write(data)
+  }
   if (!old.length) return data
   for (const k of old) {
     const id = k.slice('casino:'.length)
@@ -25,7 +32,7 @@ function migrate(data) {
 }
 
 // Kept by resetAll: play state, not a score (today's Word guess stays done).
-const KEEP = ['_wordDaily', '_checkersRules'] // kept by Reset; not scores
+const KEEP = ['_wordDaily', '_checkersRules', '_bughuntCam'] // kept by Reset; not scores
 
 function write(data) {
   try {
@@ -61,9 +68,20 @@ export function setValue(name, value) {
   write(data)
 }
 
-// True when anything resettable is stored (any mode's score, streaks).
+export function clearValue(name) {
+  const data = read()
+  if (!(`_${name}` in data)) return
+  delete data[`_${name}`]
+  write(data)
+}
+
+// Progress, not a score: Reset clears it, but on its own it does not show the Reset button. Each game also has its own
+// "Reset checkpoint" (Bug hunt's maze level, Parkour's checkpoint { seed, pad, stage }).
+const PROGRESS = ['_bughuntLevel', '_parkour']
+
+// True when any score is stored (any mode's score, streaks).
 export function hasScores() {
-  return Object.keys(read()).some((k) => !KEEP.includes(k))
+  return Object.keys(read()).some((k) => !KEEP.includes(k) && !PROGRESS.includes(k))
 }
 
 export function resetAll() {

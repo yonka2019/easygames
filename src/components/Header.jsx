@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { MoonIcon, SunIcon } from '@phosphor-icons/react'
 
 const WORD = 'easygames'
 
@@ -40,32 +39,8 @@ function TypedWordmark() {
   )
 }
 
-function currentTheme() {
-  const set = document.documentElement.dataset.theme
-  if (set) return set
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
-}
-
+// Dark only: no theme switch.
 export function Header() {
-  const [theme, setTheme] = useState(currentTheme)
-
-  // Follow system changes until the user picks a theme.
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: light)')
-    const sync = () => setTheme(currentTheme())
-    mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
-  }, [])
-
-  const toggle = () => {
-    const next = theme === 'dark' ? 'light' : 'dark'
-    document.documentElement.dataset.theme = next
-    try {
-      localStorage.setItem('easygame:theme', next)
-    } catch {}
-    setTheme(next)
-  }
-
   return (
     <motion.header
       initial={{ opacity: 0, y: -16 }}
@@ -77,14 +52,6 @@ export function Header() {
         <a href="#/" className="num text-lg font-medium tracking-tight" aria-label="easygames home">
           <TypedWordmark />
         </a>
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-          className="grid size-10 place-items-center rounded-xl border border-line text-muted transition-colors hover:text-ink active:scale-95"
-        >
-          {theme === 'dark' ? <SunIcon size={18} weight="bold" /> : <MoonIcon size={18} weight="bold" />}
-        </button>
       </div>
     </motion.header>
   )

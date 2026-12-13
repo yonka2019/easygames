@@ -30,6 +30,10 @@ import {
   KanbanIcon,
   ClubIcon,
   DiceFiveIcon,
+  SkullIcon,
+  PulseIcon,
+  WavesIcon,
+  PersonSimpleRunIcon,
 } from '@phosphor-icons/react'
 import { fmtMs, fmtTime } from '../lib/util'
 import { ClaudeFigure } from '../components/ClaudeFigure'
@@ -42,9 +46,14 @@ const lazyGame = (load) => Object.assign(lazy(load), { preload: load })
 const casino = (name) => lazyGame(() => import('./Casino.jsx').then((m) => ({ default: m[name] })))
 const credits = (v) => `${v.toLocaleString()} credits`
 const patience = (name) => lazyGame(() => import('./Patience.jsx').then((m) => ({ default: m[name] })))
+// Surfer + Parkour share one chunk (one engine, a mode per page).
+const strafe = (name) => lazyGame(() => import('./Strafe.jsx').then((m) => ({ default: m[name] })))
 const inRow = (v) => `${v} in a row`
 const moves = (v) => `${v} move${v === 1 ? '' : 's'}`
 const turns = (v) => `${v} turn${v === 1 ? '' : 's'}`
+// Bug hunt's shown name is a setting: runtime window.__ENV (Docker, /config.js) → build-time .env → default.
+const pickName = (...vs) => vs.map((v) => (typeof v === 'string' ? v.trim() : '')).find(Boolean)
+const BUGHUNT_NAME = pickName(window.__ENV?.bugHuntName, import.meta.env.VITE_BUGHUNT_NAME) || 'Bug hunt'
 
 // Home group boxes: games with `group` render together in one full-width box.
 export const GROUPS = {
@@ -56,6 +65,43 @@ export const GROUPS = {
 // Order + size drive the home bento (4 cols on desktop). "feature" = 2x2, "wide" = 2x1, "full" = whole row.
 export const GAMES = [
   {
+    // The three live-cover games lead the home grid (full rows); the hero's first demo tab follows this order too.
+    id: 'bughunt', name: BUGHUNT_NAME, blurb: 'Zap bugs in first person. Survive or escape.',
+    cat: 'Reflex', icon: SkullIcon, size: 'full', tone: 'dots',
+    // Maze variant is 'mazes' (levels cleared); the old 'maze' slot held seconds and is dropped by the store.
+    // Arena variant is 'arena' (top wave reached); the old 'survival' slot held kills and is dropped by the store.
+    better: 'high', variant: 'arena', vlabel: (v) => (v === 'mazes' ? 'maze' : 'arena'),
+    fmt: (v, variant) => (variant === 'mazes' ? `${v} level${v === 1 ? '' : 's'}` : `wave ${v}`),
+    Component: lazyGame(() => import('./BugHunt.jsx')),
+  },
+  {
+    // Full row right under Bug hunt.
+    id: 'dino', name: 'Claude run', blurb: 'Jump the cacti, dodge the bugs.',
+    cat: 'Reflex', icon: ClaudeFigure, size: 'full', tone: 'lines',
+    better: 'high', fmt: (v) => `${v.toLocaleString()} pts`,
+    Component: lazyGame(() => import('./Dino.jsx')),
+  },
+  {
+    // Full row with a live cover, right under Claude run (a full tile keeps the grid below without holes).
+    id: 'pulse', name: 'Jumper', blurb: 'Rooftop parkour. Jump, slide, don\'t fall.',
+    cat: 'Reflex', icon: PulseIcon, size: 'full', tone: 'dots',
+    better: 'high', fmt: (v) => `${v.toLocaleString()} m`,
+    Component: lazyGame(() => import('./PulseRun.jsx')),
+  },
+  {
+    // A pair of wide tiles under Jumper (one row). First-person movement like the surf / KZ mods; endless, no saved
+    // records (noScore: no best pill, the tile says what it needs).
+    id: 'surfer', name: 'Surfer', blurb: 'Surf endless ramps. Strafe to stay on.',
+    cat: 'Reflex', icon: WavesIcon, size: 'wide', tone: 'lines', noScore: true,
+    Component: strafe('SurferGame'),
+  },
+  {
+    id: 'parkour', name: 'Parkour', blurb: 'Endless jumps. Bhop, strafe, save a spot.',
+    cat: 'Reflex', icon: PersonSimpleRunIcon, size: 'wide', tone: 'dots', noScore: true,
+    Component: strafe('ParkourGame'),
+  },
+  {
+    // Under the three full rows (math / reaction / aim fill the space beside it: grid-flow-dense).
     id: 'typing', name: 'Type race', blurb: 'Type the words. Measure your WPM.',
     cat: 'Brain', icon: KeyboardIcon, size: 'feature', tone: 'plain',
     better: 'high', variant: '30', vlabel: (v) => `${v}s`, fmt: (v) => `${v} wpm`,
@@ -216,12 +262,6 @@ export const GAMES = [
     cat: 'Luck', icon: MapPinIcon, tone: 'dots',
     better: 'low', fmt: (v) => `${v} off`,
     Component: casino('PinpointGame'),
-  },
-  {
-    id: 'dino', name: 'Claude run', blurb: 'Jump the cacti, dodge the bugs.',
-    cat: 'Reflex', icon: ClaudeFigure, size: 'full', tone: 'lines',
-    better: 'high', fmt: (v) => `${v.toLocaleString()} pts`,
-    Component: lazyGame(() => import('./Dino.jsx')),
   },
 ]
 

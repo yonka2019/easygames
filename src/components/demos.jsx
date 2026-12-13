@@ -2,11 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { HeartIcon, LeafIcon, LightningIcon, MoonIcon, StarIcon, SunIcon, FlagIcon, CherriesIcon, BellIcon, DiamondIcon, NumberSevenIcon, CloverIcon } from '@phosphor-icons/react'
 import { cssVar } from '../lib/util'
+import { getValue } from '../lib/store'
 import { CACTI, CLAUDE_ORANGE, CPX, DINO_X, GRAVITY, GROUND, H, JUMP, RUN, STAND, STAND_H, STAND_W, drawCactus, drawSprite } from '../games/claudeArt'
 import { EASE, Swap } from './ui'
 import { TypingDemo } from './TypingDemo'
 import { PlayingCard } from '../games/cards'
 import { ChessPiece, SQ_DARK, SQ_LIGHT } from '../games/chessPieces'
+import { createView, palette } from '../games/bugHuntArt'
+import { MAX_HP, bot, newGame, step } from '../games/bugHuntLogic'
+import { BIOME_LEN, STEP, TICK, extend, follow, newRun, plan, prune, substep } from '../games/pulseLogic'
+import { VIEW_H as PULSE_H, palette as pulsePalette, render as renderPulse } from '../games/pulseArt'
+import { EYE as S_EYE, extend as strafeExtend, newRun as strafeRun } from '../games/strafeLogic'
+import { createStrafeGL } from '../games/strafeGL'
 
 // Looping mini previews for the home hero, one per game. All decorative (aria-hidden by the parent).
 // Each runs off a tick counter that stays at 0 under reduced motion, so every demo has a static first frame.
@@ -563,9 +570,12 @@ function BlackjackDemo() {
 const PREVIEW_SPEED = 300
 const VIEW = 380 // narrower slice of the world than the game, so sprites read bigger in the card
 
-function DinoDemo() {
+// view = world width shown (H tall). Cover = tile background: fills its box, no score. Runs only while on screen.
+function RunLive({ view = VIEW, cover = false }) {
   const ref = useRef(null)
   const reduce = useReducedMotion()
+  // Cover: the world shifts right, so Claude runs clear of the tile's faded left edge. Visible x = [-lead, view - lead].
+  const lead = cover ? Math.round(view * 0.38) : 0
 
   useEffect(() => {
     const c = ref.current
@@ -580,10 +590,10 @@ function DinoDemo() {
       dist: 0,
       y: 0,
       vy: 0,
-      obs: [cactus(300)],
+      obs: [cactus(300 + lead * 0.5)],
       next: 300,
-      clouds: [{ x: 70, y: 34 }, { x: 230, y: 22 }, { x: 340, y: 46 }],
-      bumps: Array.from({ length: 9 }, (_, i) => ({ x: i * 46 + Math.random() * 30, w: 2 + Math.random() * 4 })),
+      clouds: Array.from({ length: Math.ceil(view / 125) }, (_, i) => ({ x: 70 - lead + i * 135 + Math.random() * 30, y: [34, 22, 46][i % 3] })),
+      bumps: Array.from({ length: Math.ceil(view / 46) + 1 }, (_, i) => ({ x: i * 46 - lead + Math.random() * 30, w: 2 + Math.random() * 4 })),
     }
     let k
     const read = () => {
@@ -594,37 +604,47 @@ function DinoDemo() {
     const draw = () => {
       const dpr = window.devicePixelRatio || 1
       const cw = c.clientWidth
-      if (c.width !== Math.round(cw * dpr)) {
-        c.width = Math.round(cw * dpr)
-        c.height = Math.round(cw * (H / VIEW) * dpr)
+      const w = Math.round(cw * dpr)
+      const h = Math.round(cw * (H / view) * dpr)
+      if (c.width !== w || c.height !== h) {
+        c.width = w
+        c.height = h
       }
-      const s = (cw / VIEW) * dpr
+      const s = (cw / view) * dpr
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, c.width, c.height)
-      ctx.setTransform(s, 0, 0, s, 0, 0)
+      ctx.setTransform(s, 0, 0, s, lead * s, 0)
       ctx.fillStyle = k.line
       g.clouds.forEach((cl) => {
         ctx.fillRect(cl.x, cl.y, 34, 6)
         ctx.fillRect(cl.x + 6, cl.y - 5, 18, 5)
       })
       ctx.fillStyle = k.muted
-      ctx.fillRect(0, GROUND, VIEW, 1.5)
+      ctx.fillRect(-lead, GROUND, view, 1.5)
       g.bumps.forEach((b) => ctx.fillRect(b.x, GROUND + 5, b.w, 1.5))
       ctx.fillStyle = k.ink
       g.obs.forEach((o) => drawCactus(ctx, o))
       ctx.fillStyle = CLAUDE_ORANGE
       const rows = g.y > 0 ? STAND : RUN[Math.floor(g.t * 10) % 2]
       drawSprite(ctx, rows, DINO_X, GROUND - STAND_H - g.y, CPX)
+      if (cover) return
       ctx.fillStyle = k.muted
       ctx.font = `600 13px ${k.font}`
       ctx.textAlign = 'right'
-      ctx.fillText(String(Math.floor(g.dist * 0.025)).padStart(5, '0'), VIEW - 10, 20)
+      ctx.fillText(String(Math.floor(g.dist * 0.025)).padStart(5, '0'), view - 10, 20)
     }
 
-    if (reduce) return draw()
+    draw()
+    // A paused or still view has no loop to pick up a theme change.
+    const mo = new MutationObserver(() => {
+      read()
+      draw()
+    })
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    if (reduce) return () => mo.disconnect()
 
-    let id
-    let last = performance.now()
+    let id = 0
+    let last = 0
     let n = 0
     const loop = (now) => {
       const dt = Math.max(0, Math.min(0.033, (now - last) / 1000))
@@ -634,19 +654,19 @@ function DinoDemo() {
       g.t += dt
       g.dist += dx
       g.obs.forEach((o) => (o.x -= dx))
-      g.obs = g.obs.filter((o) => o.x + o.w > -10)
+      g.obs = g.obs.filter((o) => o.x + o.w > -lead - 10)
       g.next -= dx
       if (g.next <= 0) {
-        g.obs.push(cactus(VIEW + 20))
+        g.obs.push(cactus(view - lead + 20))
         g.next = 220 + Math.random() * 160
       }
       g.clouds.forEach((cl) => {
         cl.x -= dx * 0.2
-        if (cl.x < -40) cl.x = VIEW + Math.random() * 60
+        if (cl.x < -lead - 40) cl.x = view - lead + Math.random() * 60
       })
       g.bumps.forEach((b) => {
         b.x -= dx
-        if (b.x < -8) b.x += VIEW + 40
+        if (b.x < -lead - 8) b.x += view + 40
       })
       // Autopilot: hop when the next cactus is about to reach Claude.
       const o = g.obs.find((x) => x.x + x.w > DINO_X)
@@ -662,15 +682,486 @@ function DinoDemo() {
       draw()
       id = requestAnimationFrame(loop)
     }
-    id = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(id)
-  }, [reduce])
+    const play = (on) => {
+      if (on && !id) {
+        last = performance.now()
+        id = requestAnimationFrame(loop)
+      } else if (!on && id) {
+        cancelAnimationFrame(id)
+        id = 0
+      }
+    }
+    const io = new IntersectionObserver(([e]) => play(e.isIntersecting))
+    io.observe(c)
+    return () => {
+      io.disconnect()
+      mo.disconnect()
+      play(false)
+    }
+  }, [reduce, view, cover, lead])
 
+  if (cover) return <canvas ref={ref} className="absolute inset-0 size-full" />
+  return <canvas ref={ref} className="block w-full rounded-lg" style={{ aspectRatio: `${view} / ${H}` }} />
+}
+
+function DinoDemo() {
   return (
     <div className="grid h-full place-items-center">
-      <canvas ref={ref} className="block w-full rounded-lg" style={{ aspectRatio: `${VIEW} / ${H}` }} />
+      <RunLive />
     </div>
   )
+}
+
+// Bug hunt: the real game on autopilot (same rules and 3D view), in a wider, shorter frame. The bot never dies;
+// the run restarts after wave 3 so the room never overfills.
+const HUNT_W = 320
+const HUNT_H = 160
+
+// The real game on autopilot (hero demo, home tile cover). Runs only while on screen; still frame under reduced motion.
+function HuntLive({ vw, vh, cover = false }) {
+  const scene = useRef(null)
+  const hud = useRef(null)
+  const reduce = useReducedMotion()
+
+  useEffect(() => {
+    const view = createView(scene.current, hud.current, { vw, vh, wide: cover })
+    let g = newGame('survival')
+    let k = palette()
+    const sim = (dt) => {
+      step(g, bot(g), dt)
+      g.hp = MAX_HP
+      if (g.wave > 3) g = newGame('survival')
+    }
+    // The game's Camera setting (default off = no bob / lean / kick / shake) holds here too.
+    const cam = getValue('bughuntCam', false) === true ? 1 : 0
+    const draw = () => view.draw(g, k, { fx: !reduce, cam })
+    // Start a few seconds into the first wave, so bugs are already in view.
+    for (let i = 0; i < 300; i++) sim(1 / 60)
+    draw()
+    // A paused or still view has no loop to pick up a theme change.
+    const mo = new MutationObserver(() => {
+      k = palette()
+      draw()
+    })
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    if (reduce) {
+      return () => {
+        mo.disconnect()
+        view.dispose()
+      }
+    }
+
+    let id = 0
+    let last = 0
+    let n = 0
+    const loop = (now) => {
+      const dt = Math.max(0, Math.min(0.033, (now - last) / 1000))
+      last = now
+      if (++n % 30 === 0) k = palette()
+      sim(dt)
+      draw()
+      id = requestAnimationFrame(loop)
+    }
+    const play = (on) => {
+      if (on && !id) {
+        last = performance.now()
+        id = requestAnimationFrame(loop)
+      } else if (!on && id) {
+        cancelAnimationFrame(id)
+        id = 0
+      }
+    }
+    const io = new IntersectionObserver(([e]) => play(e.isIntersecting))
+    io.observe(scene.current)
+    return () => {
+      io.disconnect()
+      mo.disconnect()
+      play(false)
+      view.dispose()
+    }
+  }, [reduce, vw, vh, cover])
+
+  // Cover: both layers fill the box and crop alike (object-cover), so the crosshair stays centred.
+  if (cover) {
+    return (
+      <>
+        <canvas ref={scene} className="absolute inset-0 size-full object-cover" />
+        <canvas ref={hud} className="absolute inset-0 size-full object-cover" />
+      </>
+    )
+  }
+  return (
+    <div className="relative w-full overflow-hidden rounded-lg">
+      <canvas ref={scene} className="block w-full" style={{ aspectRatio: `${vw} / ${vh}` }} />
+      <canvas ref={hud} className="pointer-events-none absolute inset-0 size-full" />
+    </div>
+  )
+}
+
+function BugHuntDemo() {
+  return (
+    <div className="grid h-full place-items-center">
+      <HuntLive vw={HUNT_W} vh={HUNT_H} />
+    </div>
+  )
+}
+
+// Jumper: the real game on autopilot (plan = search ahead for a path that survives), starting 300 tiles in so
+// wide gaps, double jumps and slide bars show up soon. A crash restarts it. Runs only while on screen; still frame
+// under reduced motion.
+const PULSE_VIEW = 16 // tiles shown (the game shows 20): bigger in the card
+
+// w = tiles shown. Cover = tile background: fills its box, player clear of the faded left edge, no distance.
+function PulseLive({ w = PULSE_VIEW, cover = false }) {
+  const ref = useRef(null)
+  const reduce = useReducedMotion()
+
+  useEffect(() => {
+    const c = ref.current
+    let g
+    let k = pulsePalette()
+    let path = []
+    let at = 0
+    let move = [false, false] // [jump held, ↓ held]
+    let n = 0 // sub-steps run
+    let acc = 0
+    // Advance one sub-step; a fresh plan every 12 ticks (or when the last one runs out).
+    const sim = () => {
+      if (n % TICK === 0) {
+        extend(g)
+        if (at >= 12 || at >= path.length) {
+          path = plan(g, 45) || []
+          at = 0
+        }
+        move = path[at++] ?? [false, false]
+      }
+      substep(g, move[0], move[1])
+      n++
+    }
+    const fresh = () => {
+      g = newRun(Math.random, 30 + BIOME_LEN * (2 + Math.floor(Math.random() * 4))) // a random biome, 30 m in (≥ 330 m: real gaps)
+      path = []
+      at = 0
+      n = 0
+      // Start a couple of seconds in, so the view already has gaps and ledges in it.
+      for (let i = 0; i < 240 * 2.2 && !g.dead; i++) {
+        sim()
+        if (i % 4 === 0) follow(g, 4 / 240)
+      }
+      extend(g)
+    }
+    fresh()
+    const draw = () => renderPulse(c, g, k, { fx: !reduce, w, ...(cover ? { cam: w * 0.42, hud: false } : {}) })
+    draw()
+    const mo = new MutationObserver(() => {
+      k = pulsePalette()
+      draw()
+    })
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    if (reduce) return () => mo.disconnect()
+
+    let id = 0
+    let last = 0
+    let f = 0
+    const loop = (now) => {
+      const dt = Math.max(0, Math.min(0.033, (now - last) / 1000))
+      last = now
+      if (++f % 30 === 0) k = pulsePalette()
+      if (g.dead) {
+        g.dead += dt
+        if (g.dead > 1) fresh()
+      } else {
+        acc += dt
+        while (acc >= STEP && !g.dead) {
+          acc -= STEP
+          sim()
+        }
+        follow(g, dt)
+        extend(g)
+        prune(g)
+      }
+      draw()
+      id = requestAnimationFrame(loop)
+    }
+    const play = (on) => {
+      if (on && !id) {
+        last = performance.now()
+        id = requestAnimationFrame(loop)
+      } else if (!on && id) {
+        cancelAnimationFrame(id)
+        id = 0
+      }
+    }
+    const io = new IntersectionObserver(([e]) => play(e.isIntersecting))
+    io.observe(c)
+    return () => {
+      io.disconnect()
+      mo.disconnect()
+      play(false)
+    }
+  }, [reduce, w, cover])
+
+  if (cover) return <canvas ref={ref} className="absolute inset-0 size-full" />
+  return <canvas ref={ref} className="block w-full rounded-lg" style={{ aspectRatio: `${w} / ${PULSE_H}` }} />
+}
+
+function PulseDemo() {
+  return (
+    <div className="grid h-full place-items-center">
+      <PulseLive />
+    </div>
+  )
+}
+
+// Surfer / Parkour: a scripted camera through a real generated world: riding each ramp's side and flying to the
+// next (surf), or running over block tops and hopping between them (parkour). Decorative; runs only while on screen;
+// a still frame under reduced motion.
+const lerp3 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]
+const SURF_V = 1400 // camera speed along x (units / s)
+const KZ_V = 270
+
+// Surf: eye on a ramp's side, `d` below its ridge, `u` along it (side ±1 = left / right of its heading). The path:
+// ride a ramp from u 300 to its end − 150, then fly a curve (leaving along this ramp's heading) to the next one.
+const ridePoint = (r, u, side, d = 170) => {
+  const c = Math.cos(r.head)
+  const sn = Math.sin(r.head)
+  const off = (side * d) / Math.tan(r.a)
+  return [r.x + c * u - sn * off, r.y + sn * u + c * off, r.z - r.drop * u - d + 70]
+}
+const surfRamps = (g) => g.brushes.filter((b) => b.kind === 'ramp').sort((a, b) => a.id - b.id)
+// The side facing the next ramp.
+const sideOf = (r, n) => (n ? Math.sign(-Math.sin(r.head) * (n.x - r.x) + Math.cos(r.head) * (n.y - r.y)) || 1 : 1)
+function surfLeg(g, id) {
+  const rs = surfRamps(g)
+  const i = rs.findIndex((b) => b.id === id)
+  const r = rs[i]
+  const n = rs[i + 1]
+  if (!r || !n) return null
+  const p0 = ridePoint(r, r.len - 150, sideOf(r, n))
+  const p1 = ridePoint(n, 300, sideOf(n, rs[i + 2]))
+  const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+  const c = [p0[0] + Math.cos(r.head) * len * 0.5, p0[1] + Math.sin(r.head) * len * 0.5]
+  return { r, n, p0, p1, c, len }
+}
+// st = { id (ramp), u (riding) | f (0..1 flying to the next) }.
+function surfAt(g, st) {
+  const L = surfLeg(g, st.id)
+  if (!L) return null
+  if (st.f == null) return ridePoint(L.r, st.u, sideOf(L.r, L.n))
+  const u = st.f
+  const q = (a, b, c) => (1 - u) * (1 - u) * a + 2 * u * (1 - u) * b + u * u * c
+  return [q(L.p0[0], L.c[0], L.p1[0]), q(L.p0[1], L.c[1], L.p1[1]), L.p0[2] + (L.p1[2] - L.p0[2]) * u + 0.1 * L.len * 4 * u * (1 - u)]
+}
+function surfMove(g, st, ds) {
+  let { id, u, f } = st
+  for (let k = 0; k < 4 && ds > 0; k++) {
+    const L = surfLeg(g, id)
+    if (!L) break
+    if (f == null) {
+      const end = L.r.len - 150
+      if (u + ds < end) return { id, u: u + ds, f: null }
+      ds -= end - u
+      f = 0
+    }
+    if (f + ds / L.len < 1) return { id, f: f + ds / L.len }
+    ds -= (1 - f) * L.len
+    id = L.n.id
+    u = 300
+    f = null
+  }
+  return { id, u: u ?? 300, f }
+}
+
+// Parkour: run across each block toward the next one, then hop (bhop rows: hop from the middle, no run).
+const centerOf = (b) => [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2]
+function kzLegs(g, id, from) {
+  const b = g.brushes.find((q) => q.id === id)
+  const n = g.brushes.find((q) => q.id === id + 1)
+  if (!b || !n) return []
+  const c = centerOf(b)
+  const cn = centerOf(n)
+  const len = Math.hypot(cn[0] - c[0], cn[1] - c[1]) || 1
+  const d = [(cn[0] - c[0]) / len, (cn[1] - c[1]) / len]
+  const sup = (q) => (Math.abs(d[0]) * (q.max[0] - q.min[0])) / 2 + (Math.abs(d[1]) * (q.max[1] - q.min[1])) / 2
+  const out = b.kind === 'bhop' ? c : [c[0] + d[0] * (sup(b) - 14), c[1] + d[1] * (sup(b) - 14)]
+  const land = n.kind === 'bhop' ? cn : [cn[0] - d[0] * (sup(n) - 26), cn[1] - d[1] * (sup(n) - 26)]
+  const X = [out[0], out[1], b.max[2] + 64]
+  const E = [land[0], land[1], n.max[2] + 64]
+  const run = Math.hypot(X[0] - from[0], X[1] - from[1])
+  const fly = Math.hypot(E[0] - X[0], E[1] - X[1])
+  return [
+    { a: from, b: X, dur: run / KZ_V, arc: 0 },
+    { a: X, b: E, dur: Math.max(0.55, fly / KZ_V), arc: 50 + Math.max(0, n.max[2] - b.max[2]) * 0.7, next: id + 1 },
+  ]
+}
+
+// cover = fills its box (a home tile's window); the view takes any shape, so no remount on resize.
+function StrafeLive({ mode, cover }) {
+  const ref = useRef(null)
+  const reduce = useReducedMotion()
+  useEffect(() => {
+    const c = ref.current
+    const view = createStrafeGL(c)
+    if (!view) return
+    const accent = (() => {
+      const s = cssVar('--accent').replace('#', '')
+      const n = parseInt(s.length === 3 ? [...s].map((ch) => ch + ch).join('') : s, 16)
+      return Number.isNaN(n) ? [200, 240, 90] : [n >> 16, (n >> 8) & 255, n & 255]
+    })()
+    const g = strafeRun(mode)
+    g.cp = null // the demo keeps nothing behind it
+    let eye
+    let yaw = 0
+    let pitch = -0.12
+    // Surf: a path state along the ramps. Parkour: legs (run, hop) from block to block.
+    let st = null
+    let clock = 0
+    let legs = []
+    let leg = 0
+    let t = 0
+    const first = g.brushes.find((q) => q.id === 0)
+    let pos = first ? [...centerOf(first), first.max[2] + 64] : [0, 0, 100]
+    const move = (dt) => {
+      clock += dt
+      if (mode === 'surf') {
+        st = surfMove(g, st, SURF_V * dt)
+        const e = surfAt(g, st)
+        const ahead = surfAt(g, surfMove(g, st, 80))
+        if (!e || !ahead) return
+        eye = e
+        const want = Math.atan2(ahead[1] - e[1], ahead[0] - e[0])
+        yaw += Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)) * Math.min(1, dt * 4)
+        pitch = -0.1 + Math.atan2(ahead[2] - e[2], 80) * 0.5
+      } else {
+        if (!legs.length || leg >= legs.length) {
+          const id = legs.length ? legs[legs.length - 1].next : 0
+          legs = kzLegs(g, id, pos)
+          leg = 0
+          t = 0
+          if (!legs.length) return
+        }
+        const L = legs[leg]
+        t += dt
+        const u = L.dur > 0 ? Math.min(1, t / L.dur) : 1
+        eye = lerp3(L.a, L.b, u)
+        eye[2] += L.arc * 4 * u * (1 - u)
+        const want = Math.atan2(L.b[1] - L.a[1], L.b[0] - L.a[0])
+        if (Math.hypot(L.b[0] - L.a[0], L.b[1] - L.a[1]) > 4) yaw += (Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw))) * Math.min(1, dt * 6)
+        if (u >= 1) {
+          pos = L.b
+          leg++
+          t = 0
+        }
+      }
+      g.p.pos = [eye[0], eye[1], eye[2] - S_EYE]
+      strafeExtend(g)
+    }
+    if (mode === 'surf') st = { id: surfRamps(g)[0].id, u: 300, f: null }
+    // Start a moment in (the view already moving along a ramp / between blocks).
+    for (let i = 0; i < 60; i++) move(1 / 60)
+    const draw = () => view.render(g, { accent, cam: { eye, yaw, pitch }, t: clock, still: reduce })
+    draw()
+    let id = 0
+    // A resize while still (off screen, reduced motion) redraws at the new size.
+    const ro = new ResizeObserver(() => {
+      if (!id) draw()
+    })
+    ro.observe(c)
+    if (reduce) {
+      return () => {
+        ro.disconnect()
+        view.dispose()
+      }
+    }
+    let last = 0
+    const loop = (now) => {
+      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000))
+      last = now
+      move(dt)
+      draw()
+      id = requestAnimationFrame(loop)
+    }
+    const play = (on) => {
+      if (on && !id) {
+        last = performance.now()
+        id = requestAnimationFrame(loop)
+      } else if (!on && id) {
+        cancelAnimationFrame(id)
+        id = 0
+      }
+    }
+    const io = new IntersectionObserver(([e]) => play(e.isIntersecting))
+    io.observe(c)
+    return () => {
+      io.disconnect()
+      ro.disconnect()
+      play(false)
+      view.dispose()
+    }
+  }, [mode, reduce])
+  if (cover) return <canvas ref={ref} className="absolute inset-0 size-full" />
+  return <canvas ref={ref} className="block w-full rounded-lg" style={{ aspectRatio: '16 / 10' }} />
+}
+
+function SurferDemo() {
+  return (
+    <div className="grid h-full place-items-center">
+      <StrafeLive mode="surf" />
+    </div>
+  )
+}
+
+function ParkourDemo() {
+  return (
+    <div className="grid h-full place-items-center">
+      <StrafeLive mode="kz" />
+    </div>
+  )
+}
+
+// Live covers behind a home tile (id → component). Wide view: the tile window is about 3:1.
+// A cover takes its window's own shape (w / h, no crop); a clearly new shape remounts it with a fresh canvas.
+function CoverFrame({ children }) {
+  const box = useRef(null)
+  const [ratio, setRatio] = useState(0)
+  useEffect(() => {
+    const el = box.current
+    const ro = new ResizeObserver(() => {
+      if (!el.clientWidth || !el.clientHeight) return
+      const next = Math.round((el.clientWidth / el.clientHeight) * 10) / 10
+      setRatio((r) => (Math.abs(r - next) > 0.15 ? next : r))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return (
+    <div ref={box} className="absolute inset-0">
+      {ratio > 0 && children(ratio)}
+    </div>
+  )
+}
+
+function BugHuntCover() {
+  return <CoverFrame>{(r) => <HuntLive key={r} vw={Math.round(160 * r)} vh={160} cover />}</CoverFrame>
+}
+
+function DinoCover() {
+  return <CoverFrame>{(r) => <RunLive key={r} view={Math.round(H * r)} cover />}</CoverFrame>
+}
+
+function PulseCover() {
+  return <CoverFrame>{(r) => <PulseLive key={r} w={PULSE_H * r} cover />}</CoverFrame>
+}
+
+const SurferCover = () => <StrafeLive mode="surf" cover />
+const ParkourCover = () => <StrafeLive mode="kz" cover />
+
+export const COVERS = {
+  bughunt: BugHuntCover,
+  dino: DinoCover,
+  pulse: PulseCover,
+  surfer: SurferCover,
+  parkour: ParkourCover,
 }
 
 export const DEMOS = {
@@ -678,6 +1169,9 @@ export const DEMOS = {
   math: MathDemo,
   reaction: ReactionDemo,
   aim: AimDemo,
+  pulse: PulseDemo,
+  surfer: SurferDemo,
+  parkour: ParkourDemo,
   numbers: NumbersDemo,
   sequence: SequenceDemo,
   word: WordDemo,
@@ -689,5 +1183,6 @@ export const DEMOS = {
   chess: ChessDemo,
   blackjack: BlackjackDemo,
   slots: CasinoDemo,
+  bughunt: BugHuntDemo,
   dino: DinoDemo,
 }

@@ -4,7 +4,7 @@ import { CaretDownIcon, CheckIcon, CrownSimpleIcon, SlidersHorizontalIcon } from
 import { useGame } from '../components/GameFrame'
 import { getValue, setValue } from '../lib/store'
 import { Button, EASE, Swap, useEnter } from '../components/ui'
-import { BoardBar, FocusRing, SQ_DARK, SQ_LIGHT, useGridNav, usePc, usePcTurn } from './boardKit'
+import { BoardBar, FocusRing, SLIDE, SQ_DARK, SQ_LIGHT, TAKEN, slideMs, sqDist, timeSlides, useGridNav, usePc, usePcTurn } from './boardKit'
 import { DEFAULT_RULES, checkersApply, checkersMoves, checkersNew } from './checkersLogic'
 
 // Checkers vs the PC. You move first, up the board. A multi-jump is played hop by hop. Rule switches
@@ -22,7 +22,7 @@ const loadRules = () => {
 }
 
 const QUIET_MAX = 80 // plies without a capture = draw (40 moves each)
-const HOP = 320 // ms per hop of a PC multi-jump
+const REST = 110 // ms a PC multi-jump rests on each landing square, after the hop's slide
 
 function fresh() {
   const b = checkersNew()
@@ -152,6 +152,7 @@ export default function Checkers() {
   const [walk, setWalk] = useState(null) // PC multi-jump being shown: { move, k: hops shown }
   const [game, setGame] = useState(0)
   const [isNew, setIsNew] = useState(false)
+  const was = useRef(new Map()) // piece id -> last square + slide time
 
   const mine = g.turn === 1 && !g.over && !walk
   const locked = g.moves > 0 && !g.over
@@ -202,18 +203,20 @@ export default function Checkers() {
     else finish(commit(g, move, -1, rules))
   })
 
-  // PC multi-jump: one hop at a time, the last hop lands with the move itself.
+  // PC multi-jump: one hop at a time (each waits for its slide to land), the last hop lands with the move itself.
   useEffect(() => {
     if (!walk) return
+    const { move, k } = walk
     const id = setTimeout(() => {
-      if (walk.k + 1 < walk.move.path.length) return setWalk({ move: walk.move, k: walk.k + 1 })
+      if (k + 1 < move.path.length) return setWalk({ move, k: k + 1 })
       setWalk(null)
-      finish(commit(g, walk.move, -1, rules))
-    }, HOP)
+      finish(commit(g, move, -1, rules))
+    }, slideMs(sqDist(k > 1 ? move.path[k - 2] : move.from, move.path[k - 1])) + REST)
     return () => clearTimeout(id)
   }, [walk]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const newGame = useCallback(() => {
+    was.current = new Map()
     setG(fresh())
     setSel(null)
     setWalk(null)
@@ -241,7 +244,9 @@ export default function Checkers() {
   })
   // Fixed DOM order (by id): a node React re-inserts loses its CSS transition, so the slide would be skipped.
   pieces.sort((x, y) => x.id - y.id)
+  timeSlides(was, pieces)
   const moving = trail ? trail.path.at(-1) : (g.last?.to ?? -1) // drawn above the piece it jumps
+  const taker = pieces.find((pc) => pc.sq === moving)?.ms ?? 0
 
   let say = <span className="text-muted">{mustJump ? 'You must jump.' : 'Your move.'}</span>
   if (g.over === 'win') {
@@ -297,18 +302,19 @@ export default function Checkers() {
             )
           })}
           <div className="pointer-events-none absolute inset-0">
-            <AnimatePresence>
+            <AnimatePresence custom={taker}>
               {pieces.map((pc) => (
                 <div
                   key={pc.id}
-                  className={`absolute left-0 top-0 h-[12.5%] w-[12.5%] p-[1.6%] transition-[translate] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${pc.sq === moving ? 'z-10' : ''}`}
-                  style={{ translate: `${(pc.sq & 7) * 100}% ${(pc.sq >> 3) * 100}%` }}
+                  className={`absolute left-0 top-0 h-[12.5%] w-[12.5%] p-[1.6%] ${SLIDE} ${pc.sq === moving ? 'z-10' : ''}`}
+                  style={{ translate: `${(pc.sq & 7) * 100}% ${(pc.sq >> 3) * 100}%`, transitionDuration: `${pc.ms}ms` }}
                 >
                   <motion.div
                     className="size-full"
                     initial={{ opacity: 0, scale: 0.7 }}
                     animate={{ opacity: pc.faded ? 0.3 : 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.4 }}
+                    exit="gone"
+                    variants={TAKEN}
                     transition={{ duration: 0.25, ease: EASE }}
                   >
                     <Disc p={pc.p} />

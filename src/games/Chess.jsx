@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useGame } from '../components/GameFrame'
 import { Button, EASE, Swap, useEnter } from '../components/ui'
-import { BoardBar, FocusRing, SQ_DARK, SQ_LIGHT, useGridNav, usePc, usePcTurn } from './boardKit'
+import { BoardBar, FocusRing, SLIDE, SQ_DARK, SQ_LIGHT, TAKEN, timeSlides, useGridNav, usePc, usePcTurn } from './boardKit'
 import { ChessPiece, PIECE_NAME } from './chessPieces'
 import { BISHOP, BLACK, FLAG, KNIGHT, QUEEN, ROOK, WHITE, chessApply, chessKey, chessMoves, chessStart, chessStatus, colorOf, sqName, typeOf } from './chessLogic'
 
@@ -69,6 +69,7 @@ export default function Chess() {
   const [promo, setPromo] = useState(null) // { from, to } waiting for a piece choice
   const [game, setGame] = useState(0)
   const [isNew, setIsNew] = useState(false)
+  const was = useRef(new Map()) // piece id -> last square + slide time
 
   const { b } = g.s
   const mine = g.s.turn === WHITE && !g.over
@@ -104,6 +105,7 @@ export default function Chess() {
   usePcTurn(g.s.turn === BLACK && !g.over, think, g.s, variant, (m) => m && finish(commit(g, m)))
 
   const newGame = useCallback(() => {
+    was.current = new Map()
     setG(fresh())
     setSel(null)
     setPromo(null)
@@ -130,6 +132,8 @@ export default function Chess() {
   })
   // Fixed DOM order (by id): a node React re-inserts loses its CSS transition, so the slide would be skipped.
   pieces.sort((x, y) => x.id - y.id)
+  timeSlides(was, pieces)
+  const taker = pieces.find((pc) => pc.sq === g.last?.to)?.ms ?? 0
   const checked = g.check ? g.s.king[g.s.turn] : -1
 
   let say
@@ -188,14 +192,14 @@ export default function Chess() {
             )
           })}
           <div className="pointer-events-none absolute inset-0">
-            <AnimatePresence>
+            <AnimatePresence custom={taker}>
               {pieces.map((pc) => (
                 <div
                   key={pc.id}
-                  className={`absolute left-0 top-0 h-[12.5%] w-[12.5%] transition-[translate] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${pc.sq === g.last?.to ? 'z-10' : ''}`}
-                  style={{ translate: `${(pc.sq & 7) * 100}% ${(pc.sq >> 3) * 100}%` }}
+                  className={`absolute left-0 top-0 h-[12.5%] w-[12.5%] ${SLIDE} ${pc.sq === g.last?.to ? 'z-10' : ''}`}
+                  style={{ translate: `${(pc.sq & 7) * 100}% ${(pc.sq >> 3) * 100}%`, transitionDuration: `${pc.ms}ms` }}
                 >
-                  <motion.div className="size-full" initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.4 }} transition={{ duration: 0.25, ease: EASE }}>
+                  <motion.div className="size-full" initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} exit="gone" variants={TAKEN} transition={{ duration: 0.25, ease: EASE }}>
                     <ChessPiece type={typeOf(pc.p)} color={colorOf(pc.p)} className="size-full" />
                   </motion.div>
                 </div>

@@ -7,6 +7,7 @@ import { gameHref } from '../lib/route'
 import { pick, shuffle } from '../lib/util'
 import { Button } from './ui'
 import { HeroShowcase } from './HeroShowcase'
+import { COVERS } from './demos'
 
 const SPAN = {
   feature: 'sm:col-span-2 sm:row-span-2',
@@ -57,6 +58,7 @@ function useLit() {
 function Tile({ game, best, index, lit, wait }) {
   const Icon = game.icon
   const feature = game.size === 'feature'
+  const Cover = COVERS[game.id]
   return (
     <motion.a
       href={gameHref(game.id)}
@@ -66,7 +68,7 @@ function Tile({ game, best, index, lit, wait }) {
       animate={{ opacity: 1, y: 0, transition: { duration: 0.5, delay: wait + index * 0.035, ease: [0.16, 1, 0.3, 1] } }}
       // Lift via Motion, not CSS: a CSS transition on transform fights Motion's own transform updates.
       whileHover={{ y: -2, transition: { duration: 0.3, ease: [0.16, 1, 0.3, 1] } }}
-      className={`group relative isolate flex min-h-[176px] flex-col overflow-hidden rounded-xl border p-5 transition-[border-color] duration-[1200ms] hover:border-accent/60 hover:duration-300 motion-reduce:transition-none md:p-6 bg-surface ${lit ? 'border-accent/25' : 'border-line'} ${SPAN[game.size] ?? ''}`}
+      className={`group relative isolate flex ${Cover ? 'min-h-[300px] sm:min-h-[220px]' : 'min-h-[176px]'} flex-col overflow-hidden rounded-xl border p-5 transition-[border-color] duration-[1200ms] hover:border-accent/60 hover:duration-300 motion-reduce:transition-none md:p-6 bg-surface ${lit ? 'border-accent/25' : 'border-line'} ${SPAN[game.size] ?? ''}`}
     >
       <div
         aria-hidden="true"
@@ -77,6 +79,16 @@ function Tile({ game, best, index, lit, wait }) {
       )}
       {game.tone === 'lines' && (
         <div className="line-grid pointer-events-none absolute inset-0 -z-10 [mask-image:linear-gradient(to_top_left,black,transparent_65%)]" />
+      )}
+      {Cover && (
+        // Live game window: top band on phones, right side from sm up, fading into the tile. No hover zoom: a scaled
+        // canvas blurs.
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[62%] overflow-hidden [mask-image:linear-gradient(to_bottom,black_72%,transparent)] sm:inset-y-0 sm:left-auto sm:h-auto sm:w-[66%] sm:[mask-image:linear-gradient(to_right,transparent,black_40%)]"
+        >
+          <Cover />
+        </div>
       )}
 
       <div className="flex items-start justify-between gap-3">
@@ -98,12 +110,14 @@ function Tile({ game, best, index, lit, wait }) {
         </p>
       )}
 
-      <div className="mt-auto pt-6">
-        <h3 className={`font-semibold tracking-tight ${feature ? 'text-2xl md:text-3xl' : 'text-lg'}`}>{game.name}</h3>
+      <div className={`mt-auto pt-6 ${Cover ? 'sm:max-w-[40%]' : ''}`}>
+        <h3 className={`font-semibold tracking-tight ${feature || Cover ? 'text-2xl md:text-3xl' : 'text-lg'}`}>{game.name}</h3>
         <p className="mt-1 text-sm text-muted">{game.blurb}</p>
-        <p className={`num mt-3 text-sm ${best === null ? 'text-muted' : 'text-accent'}`}>
-          {best === null ? 'No score yet' : `Best ${game.fmt(best)}`}
-        </p>
+        {!game.noScore && (
+          <p className={`num mt-3 text-sm ${best === null ? 'text-muted' : 'text-accent'}`}>
+            {best === null ? 'No score yet' : `Best ${game.fmt(best)}`}
+          </p>
+        )}
       </div>
     </motion.a>
   )
@@ -159,16 +173,13 @@ export function Home() {
         <div>
           <h1 className="text-4xl font-semibold leading-[1.05] tracking-tighter md:text-6xl">
             <motion.span className="block" {...enter(0.1)}>
-              Short games.
+              Play now.
             </motion.span>
             <motion.span className="block text-muted" {...enter(0.22)}>
-              Real scores.
+              Beat your best.
             </motion.span>
           </h1>
-          <motion.p {...enter(0.36)} className="mt-6 max-w-[42ch] text-base leading-relaxed text-muted md:text-lg">
-            Typing, math, memory, reflex and classic puzzles. No signup. Scores stay in your browser.
-          </motion.p>
-          <motion.div {...enter(0.46)} className="mt-8 flex flex-wrap gap-3">
+          <motion.div {...enter(0.3)} className="mt-8 flex flex-wrap gap-3">
             <a
               href={gameHref('typing')}
               className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-accent px-5 text-sm font-medium text-accent-ink transition-transform hover:brightness-110 active:scale-[0.97]"

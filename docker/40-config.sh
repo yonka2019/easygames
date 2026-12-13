@@ -8,4 +8,5 @@ js() {
   printf '"%s"' "$v"
 }
 author=$(js "${VITE_AUTHOR:-}")
-printf 'window.__ENV = { "author": %s }\n' "$author" > /tmp/config.js
+bughunt=$(js "${VITE_BUGHUNT_NAME:-}")
+printf 'window.__ENV = { "author": %s, "bugHuntName": %s }\n' "$author" "$bughunt" > /tmp/config.js

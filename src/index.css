@@ -1,8 +1,7 @@
 @import "tailwindcss";
 
-/* Theme tokens. Dark default, light via system or toggle. Radius: surfaces 12px, game cells 6px. */
-:root,
-:root[data-theme="dark"] {
+/* Theme tokens. Dark only (no light theme, no switch). Radius: surfaces 12px, game cells 6px. */
+:root {
   color-scheme: dark;
   --bg: #0e0f11;
   --surface: #15171a;
@@ -14,36 +13,6 @@
   --accent-ink: #141705;
   --danger: #f0625a;
   --shadow: 14 15 17;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    color-scheme: light;
-    --bg: #f2f3f0;
-    --surface: #fafaf8;
-    --surface-2: #e7e8e3;
-    --line: #d6d8d1;
-    --text: #17191c;
-    --muted: #575c63;
-    --accent: #4d6a00;
-    --accent-ink: #f6fbe6;
-    --danger: #c0352e;
-    --shadow: 60 66 50;
-  }
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #f2f3f0;
-  --surface: #fafaf8;
-  --surface-2: #e7e8e3;
-  --line: #d6d8d1;
-  --text: #17191c;
-  --muted: #575c63;
-  --accent: #4d6a00;
-  --accent-ink: #f6fbe6;
-  --danger: #c0352e;
-  --shadow: 60 66 50;
 }
 
 @theme inline {
@@ -63,6 +32,12 @@
 /* Stable gutter: the scrollbar coming and going on route change would shift the whole page sideways. */
 html {
   scrollbar-gutter: stable;
+}
+/* Full screen (Bug hunt; data-full = its window mode where the browser has none): no page scrollbar or gutter. */
+html:has(:fullscreen),
+html[data-full] {
+  overflow: hidden;
+  scrollbar-gutter: auto;
 }
 
 html,

@@ -64,7 +64,7 @@ const Word = memo(function Word({ w, t, i, past, active, activeRef }) {
 })
 
 export default function Typing() {
-  const { report, setVariant, variant } = useGame()
+  const { report, ended, setVariant, variant } = useGame()
   const duration = Number(variant) || 30
 
   const [words, setWords] = useState(() => makeWords(120))
@@ -122,11 +122,12 @@ export default function Typing() {
   const finish = useCallback(() => {
     const { words, typed, input } = live.current
     const s = score(words, typed, input, duration, keys.current)
-    const r = report(s.wpm)
-    setResult({ ...s, isNew: r.isNew })
+    // 0 wpm (rounded: next to nothing typed right) = no score to save.
+    const isNew = s.wpm ? report(s.wpm).isNew : (ended(), false)
+    setResult({ ...s, isNew })
     setStatus('done')
     inputRef.current?.blur()
-  }, [duration, report])
+  }, [duration, report, ended])
 
   useEffect(() => {
     if (status !== 'run') return

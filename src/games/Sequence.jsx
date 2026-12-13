@@ -22,7 +22,7 @@ function Fade({ children }) {
 }
 
 export default function Sequence() {
-  const { report } = useGame()
+  const { report, ended } = useGame()
   const [state, setState] = useState('idle') // idle | play | input | done
   const [seq, setSeq] = useState([])
   const [step, setStep] = useState(0)
@@ -67,8 +67,9 @@ export default function Sequence() {
     timers.current.push(setTimeout(() => setLit(-1), 180))
     if (seq[step] !== i) {
       const level = seq.length - 1
-      const r = report(level)
-      setResult({ level, isNew: r.isNew })
+      // A miss on level 1 = no score to save.
+      const isNew = level ? report(level).isNew : (ended(), false)
+      setResult({ level, isNew })
       setState('done')
       return
     }

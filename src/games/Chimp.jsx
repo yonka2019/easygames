@@ -39,7 +39,7 @@ function Overlay({ children }) {
 }
 
 export default function Chimp() {
-  const { report } = useGame()
+  const { report, ended } = useGame()
   const [state, setState] = useState('idle') // idle | play | between | done
   const [count, setCount] = useState(4)
   const [cells, setCells] = useState({})
@@ -69,8 +69,9 @@ export default function Chimp() {
       const s = strikes + 1
       setStrikes(s)
       if (s >= STRIKES) {
-        const r = report(best)
-        setResult({ best, isNew: r.isNew })
+        // No round cleared = no score to save.
+        const isNew = best ? report(best).isNew : (ended(), false)
+        setResult({ best, isNew })
         setState('done')
       } else setState('between-fail')
       return

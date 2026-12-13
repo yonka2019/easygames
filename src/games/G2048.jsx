@@ -7,30 +7,35 @@ import { Button, EASE, Kbd, useEnter } from '../components/ui'
 const S = 4
 let uid = 0
 
-function addTile(grid) {
+// `far` = longest slide of the move (cells): the new tile pops once it lands.
+function addTile(grid, far = 0) {
   const empty = []
   grid.forEach((t, i) => !t && empty.push(i))
   if (!empty.length) return grid
   const g = [...grid]
-  g[empty[Math.floor(Math.random() * empty.length)]] = { v: Math.random() < 0.9 ? 2 : 4, id: ++uid, fresh: true }
+  g[empty[Math.floor(Math.random() * empty.length)]] = { v: Math.random() < 0.9 ? 2 : 4, id: ++uid, fresh: true, far }
   return g
 }
 
 const fresh = () => addTile(addTile(Array(S * S).fill(null)))
 
-// Slides one line toward index 0. Returns merged line + points.
-// `from` keeps the merged pair's ids so they can be drawn sliding into the merge.
+// Slides one line toward index 0. Returns merged line + points. `d` = cells a tile slid.
+// `from` keeps the merged pair (ids + slides) so they can be drawn sliding into the merge.
 function slide(line) {
-  const tiles = line.filter(Boolean).map((t) => ({ ...t, fresh: false, merged: false, from: null }))
+  const tiles = []
+  line.forEach((t, j) => t && tiles.push({ t: { ...t, fresh: false, merged: false, from: null }, j }))
   const out = []
   let pts = 0
   for (let i = 0; i < tiles.length; i++) {
-    if (tiles[i + 1] && tiles[i].v === tiles[i + 1].v) {
-      const v = tiles[i].v * 2
-      out.push({ v, id: ++uid, merged: true, from: [tiles[i].id, tiles[i + 1].id] })
+    const k = out.length
+    const a = tiles[i]
+    const b = tiles[i + 1]
+    if (b && a.t.v === b.t.v) {
+      const v = a.t.v * 2
+      out.push({ v, id: ++uid, merged: true, from: [{ id: a.t.id, d: a.j - k }, { id: b.t.id, d: b.j - k }], d: b.j - k })
       pts += v
       i++
-    } else out.push(tiles[i])
+    } else out.push({ ...a.t, d: a.j - k })
   }
   while (out.length < S) out.push(null)
   return { out, pts }
@@ -76,33 +81,40 @@ function layout(grid) {
   const out = []
   grid.forEach((t, at) => {
     if (!t) return
-    out.push({ id: t.id, v: t.v, at, kind: t.fresh ? 'new' : t.merged ? 'merged' : 'move' })
-    t.from?.forEach((id) => out.push({ id, v: t.v / 2, at, kind: 'move' }))
+    out.push({ id: t.id, v: t.v, at, d: t.d ?? 0, far: t.far ?? 0, kind: t.fresh ? 'new' : t.merged ? 'merged' : 'move' })
+    t.from?.forEach((f) => out.push({ id: f.id, v: t.v / 2, at, d: f.d, kind: 'move' }))
   })
   return out.sort((a, b) => a.id - b.id)
 }
 
-// New and merged tiles wait for the slide to land.
-const SPAWN = { delay: 0.09, duration: 0.16, ease: EASE }
-const POP = {
-  scale: { type: 'spring', stiffness: 700, damping: 20, delay: 0.09 },
-  opacity: { duration: 0.08, delay: 0.09 },
-}
+// Slide time grows with the distance (150ms for 1 cell, 260ms for 3), ease-in-out: a fixed 120ms ease-out read as a jump.
+const slideMs = (d) => 95 + 55 * d
+// New and merged tiles pop as their slide lands (its last 15% is the slow tail). No slide: a short wait, as at the start.
+const land = (d) => (d ? slideMs(d) * 0.85 : 90) / 1000
+const spawn = (d) => ({ delay: land(d), duration: 0.16, ease: EASE })
+const pop = (d) => ({
+  scale: { type: 'spring', stiffness: 700, damping: 20, delay: land(d) },
+  opacity: { duration: 0.08, delay: land(d) },
+})
+// The next move came before a pop: finish it now, from where it is ([null, 1] = current value -> 1).
+const SNAP = { duration: 0.1, ease: EASE }
 
 function Tile({ t }) {
   const step = '(100% + var(--g))'
+  const old = t.kind === 'move' // already on the board: no pop
   return (
     <div
-      className="absolute left-0 top-0 aspect-square transition-transform duration-[120ms] ease-out motion-reduce:transition-none"
+      className="absolute left-0 top-0 aspect-square transition-transform ease-[cubic-bezier(0.45,0,0.2,1)] motion-reduce:transition-none"
       style={{
         width: 'calc((100% - 3 * var(--g)) / 4)',
         transform: `translate(calc(${t.at % S} * ${step}), calc(${Math.floor(t.at / S)} * ${step}))`,
+        transitionDuration: `${slideMs(t.d)}ms`,
       }}
     >
       <motion.div
-        initial={t.kind === 'move' ? false : { scale: t.kind === 'merged' ? 0.6 : 0, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={t.kind === 'merged' ? POP : SPAWN}
+        initial={old ? false : { scale: t.kind === 'merged' ? 0.6 : 0, opacity: 0 }}
+        animate={old ? { scale: [null, 1], opacity: [null, 1] } : { scale: 1, opacity: 1 }}
+        transition={old ? SNAP : t.kind === 'merged' ? pop(t.d) : spawn(t.far)}
         className={`num grid size-full place-items-center rounded-md font-semibold ${t.v >= 1024 ? 'text-xl sm:text-2xl' : t.v >= 128 ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'}`}
         style={tileStyle(t.v)}
       >
@@ -158,7 +170,7 @@ export default function G2048() {
       if (over || won === true) return
       const r = move(grid, dir)
       if (!r.moved) return
-      const g = addTile(r.g)
+      const g = addTile(r.g, Math.max(...r.g.map((t) => t?.d ?? 0)))
       const s = score + r.pts
       setGrid(g)
       setScore(s)
@@ -278,7 +290,7 @@ export default function G2048() {
       </div>
 
       <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm text-muted">
-        <Kbd>Arrows</Kbd> or <Kbd>WASD</Kbd> to slide. Swipe on touch.
+        <Kbd>Arrows</Kbd> or <Kbd>WASD</Kbd> to slide.
       </p>
     </div>
   )

@@ -70,22 +70,25 @@ export function GameFrame({ game, children }) {
               {game.name}
             </h1>
           </div>
-          <motion.div
-            key={flash}
-            initial={flash && !reduce ? { scale: 1.15 } : false}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 14 }}
-            className={`overflow-hidden rounded-xl border bg-surface text-sm transition-colors duration-700 ${flash ? 'border-accent/60' : 'border-line'}`}
-          >
-            {/* Width eases to the new label on a mode change; the label cross-fades. */}
-            <Fit horizontal>
-              <Swap k={variant ?? ''} className="flex items-center gap-2 whitespace-nowrap px-4 py-2">
-                <TrophyIcon size={16} weight="duotone" className="text-accent" />
-                <span className="text-muted">Best{variant ? ` (${game.vlabel ? game.vlabel(variant) : variant})` : ''}</span>
-                <span className="num text-ink">{best === null ? '-' : game.fmt(best, variant)}</span>
-              </Swap>
-            </Fit>
-          </motion.div>
+          {/* No saved records (noScore): no best pill. */}
+          {!game.noScore && (
+            <motion.div
+              key={flash}
+              initial={flash && !reduce ? { scale: 1.15 } : false}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 14 }}
+              className={`overflow-hidden rounded-xl border bg-surface text-sm transition-colors duration-700 ${flash ? 'border-accent/60' : 'border-line'}`}
+            >
+              {/* Width eases to the new label on a mode change; the label cross-fades. */}
+              <Fit horizontal>
+                <Swap k={variant ?? ''} className="flex items-center gap-2 whitespace-nowrap px-4 py-2">
+                  <TrophyIcon size={16} weight="duotone" className="text-accent" />
+                  <span className="text-muted">Best{variant ? ` (${game.vlabel ? game.vlabel(variant) : variant})` : ''}</span>
+                  <span className="num text-ink">{best === null ? '-' : game.fmt(best, variant)}</span>
+                </Swap>
+              </Fit>
+            </motion.div>
+          )}
         </div>
         <div className="relative mt-8 md:mt-10">
           {children}

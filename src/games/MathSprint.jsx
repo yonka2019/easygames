@@ -46,7 +46,7 @@ function problem(level) {
 }
 
 export default function MathSprint() {
-  const { report, setVariant, variant } = useGame()
+  const { report, ended, setVariant, variant } = useGame()
   const level = variant || 'normal'
   const [status, setStatus] = useState('idle')
   const [p, setP] = useState(() => problem(level))
@@ -57,6 +57,7 @@ export default function MathSprint() {
   const [flash, setFlash] = useState(0)
   const solvedRef = useRef(0)
   const inputRef = useRef(null)
+  const startRef = useRef(null)
   const reduce = useReducedMotion()
 
   const reset = useCallback(() => {
@@ -77,6 +78,12 @@ export default function MathSprint() {
     requestAnimationFrame(() => inputRef.current?.focus())
   }
 
+  // Play again = back to the ready state, so the level can change first. Start takes focus (Enter, Enter = new run).
+  const again = () => {
+    reset()
+    requestAnimationFrame(() => startRef.current?.focus())
+  }
+
   useEffect(() => {
     if (status !== 'run') return
     const t0 = performance.now()
@@ -86,13 +93,14 @@ export default function MathSprint() {
       if (l <= 0) {
         clearInterval(id)
         const n = solvedRef.current
-        const r = report(n)
-        setResult({ n, isNew: r.isNew })
+        // None solved = no score to save.
+        const isNew = n ? report(n).isNew : (ended(), false)
+        setResult({ n, isNew })
         setStatus('done')
       }
     }, 100)
     return () => clearInterval(id)
-  }, [status, report])
+  }, [status, report, ended])
 
   const onChange = (e) => {
     const v = e.target.value.replace(/[^\d-]/g, '')
@@ -120,7 +128,7 @@ export default function MathSprint() {
   }
 
   const done = status === 'done' && result
-  // popLayout: "Play again" starts the clock at once, so the new view must not wait for the old one to leave.
+  // popLayout: the new view comes in while the old one leaves (no wait).
   return (
     <Fit className="relative">
       <AnimatePresence mode="popLayout">
@@ -130,7 +138,7 @@ export default function MathSprint() {
             <Result
               title={`Math sprint, ${level}`}
               isNew={result.isNew}
-              onAgain={start}
+              onAgain={again}
               stats={[
                 { label: 'Solved', value: result.n },
                 { label: 'Per minute', value: result.n },
@@ -169,7 +177,7 @@ export default function MathSprint() {
                   {status === 'idle' ? (
                     <motion.div key="idle" {...fade} className="col-start-1 row-start-1">
                       <p className="text-muted">Answers submit on their own. 60 seconds.</p>
-                      <Button className="mt-6 h-11 px-6" onClick={start}>
+                      <Button ref={startRef} className="mt-6 h-11 px-6" onClick={start}>
                         Start
                       </Button>
                     </motion.div>
