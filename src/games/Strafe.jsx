@@ -38,7 +38,9 @@ function StrafeGame({ mode }) {
   bestRef.current = best
   const recordRef = useRef(record)
   recordRef.current = record
-  const popped = useRef(false) // Parkour: this run already beat the record once (popped)
+  // Parkour: no pop left this run (it already popped, or there was no best to beat when it started: a first run only
+  // saves quietly, it never "beats" its own first metre).
+  const popped = useRef(false)
   const reduce = useReducedMotion()
   const box = useRef(null)
   const canvas = useRef(null)
@@ -97,16 +99,18 @@ function StrafeGame({ mode }) {
     }
   }
 
-  // Parkour: save the distance if it beats the record (quiet; the loop pops the pill the first time).
+  // Parkour: save the distance if it beats the record (quiet; the loop pops the pill the first time). Returns the best
+  // after it (read from the store: the best prop updates a render later).
   const keepFar = useCallback(() => {
     const m = meters(game.current.far)
-    if (mode === 'kz' && m > 0) recordRef.current(m)
+    if (mode === 'kz' && m > 0) return recordRef.current(m).best
+    return bestRef.current
   }, [mode])
 
   const start = useCallback((e) => {
     // The world behind the start panel is the one you play (only a used one is replaced).
     if (statusRef.current !== 'idle' || game.current.t > 0) game.current = newRun(mode)
-    popped.current = false
+    popped.current = bestRef.current === null
     clearInput()
     setNote(null)
     setStat('run')
@@ -143,9 +147,8 @@ function StrafeGame({ mode }) {
   // Parkour: a fresh course (from the pause panel).
   const restart = useCallback(
     (e) => {
-      keepFar()
+      popped.current = keepFar() === null
       game.current = newRun(mode)
-      popped.current = false
       clearInput()
       setNote(null)
       setStat('run')
@@ -212,7 +215,7 @@ function StrafeGame({ mode }) {
         const m = meters(g.far)
         const b = bestRef.current
         if (m > 0 && (b === null || m > b)) {
-          if (b !== null && !popped.current) {
+          if (!popped.current) {
             popped.current = true
             savedAt = now
             recordRef.current(m, { pop: true })
@@ -340,6 +343,7 @@ function StrafeGame({ mode }) {
 
   const busy = status === 'run' || status === 'pause'
   const kz = mode === 'kz'
+  const hudFade = `transition-opacity duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${status === 'run' ? 'opacity-100' : 'opacity-0'}`
   return (
     <div ref={shell} className={full ? shellClass(full, win) : 'mx-auto max-w-[900px]'}>
       <div className={full ? 'mx-auto' : ''} style={full ? { width: FULL_W } : undefined}>
@@ -366,9 +370,10 @@ function StrafeGame({ mode }) {
           onContextMenu={(e) => busy && e.preventDefault()}
         >
           <canvas ref={canvas} className="block w-full" style={{ aspectRatio: `${VW} / ${VH}` }} aria-label="Game view" />
-          {/* Crosshair dot + speed (units / s), like the classic movement HUDs. */}
-          <div className="pointer-events-none absolute left-1/2 top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/85 shadow-[0_0_0_1px_rgba(0,0,0,0.5)]" />
-          <p className="num pointer-events-none absolute inset-x-0 bottom-[7%] text-center text-2xl font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.7)] md:text-3xl">
+          {/* Crosshair dot + speed (units / s), like the classic movement HUDs. Shown only while playing: on a phone the
+              panels' last line sat on the speed. */}
+          <div className={`pointer-events-none absolute left-1/2 top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/85 shadow-[0_0_0_1px_rgba(0,0,0,0.5)] ${hudFade}`} />
+          <p className={`num pointer-events-none absolute inset-x-0 bottom-[7%] text-center text-2xl font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.7)] md:text-3xl ${hudFade}`}>
             <span ref={speedEl}>0</span>
           </p>
           {/* Teleport / checkpoint flash (none under reduced motion). */}

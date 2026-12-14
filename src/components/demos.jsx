@@ -825,13 +825,17 @@ function PulseLive({ w = PULSE_VIEW, cover = false }) {
     let move = [false, false] // [jump held, ↓ held]
     let n = 0 // sub-steps run
     let acc = 0
-    // Advance one sub-step; a fresh plan every 12 ticks (or when the last one runs out).
+    // Advance one sub-step; a fresh plan every 12 ticks (or when the last one runs out). A plan that finds nothing
+    // keeps the rest of the old one (still a safe path; dropping it crashed ≈1 run in 20).
     const sim = () => {
       if (n % TICK === 0) {
         extend(g)
         if (at >= 12 || at >= path.length) {
-          path = plan(g, 45) || []
-          at = 0
+          const p = plan(g, 45)
+          if (p) {
+            path = p
+            at = 0
+          }
         }
         move = path[at++] ?? [false, false]
       }

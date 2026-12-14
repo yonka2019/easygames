@@ -143,8 +143,10 @@ function GroupBox({ group, children, index, wait }) {
   )
 }
 
+const readBests = () => Object.fromEntries(GAMES.map((g) => [g.id, getBest(g.id, g.variant)]))
+
 export function Home() {
-  const [bests, setBests] = useState(() => Object.fromEntries(GAMES.map((g) => [g.id, getBest(g.id, g.variant)])))
+  const [bests, setBests] = useState(readBests)
 
   const random = () => {
     window.location.hash = gameHref(pick(GAMES).id)
@@ -157,6 +159,12 @@ export function Home() {
     setStored(false)
   }
   const [stored, setStored] = useState(hasScores)
+  // Read again once mounted: the game page left just now saves its last stretch (Parkour's live record) while it
+  // unmounts, after this page's first render.
+  useEffect(() => {
+    setBests(readBests())
+    setStored(hasScores())
+  }, [])
 
   const lit = useLit()
   const [intro] = useState(() => !introPlayed)

@@ -60,7 +60,7 @@ export default function BugHunt() {
   const statusRef = useRef('idle')
   const [status, setStatus] = useState('idle') // idle | run | pause | over
   const [hud, setHud] = useState({ kills: 0, wave: 0, got: 0, need: 0 })
-  // Maze: the level reached last (saved; Play continues there, "From level 1" starts over).
+  // Maze: the level reached last (saved; Play continues there, "Reset checkpoint" deletes it).
   const [saved, setSaved] = useState(() => Math.max(1, getValue('bughuntLevel', 1) | 0))
   const savedRef = useRef(saved)
   savedRef.current = saved
@@ -116,11 +116,10 @@ export default function BugHunt() {
     }
   }
 
-  // level: maze level to start on (default: the saved one = Continue; 1 = From level 1).
+  // Maze: starts on the saved level (Continue).
   const start = useCallback(
-    (e, level) => {
-      const lv = mode === 'mazes' ? (level ?? savedRef.current) : 1
-      if (mode === 'mazes' && level === 1 && savedRef.current !== 1) keepLevel(1)
+    (e) => {
+      const lv = mode === 'mazes' ? savedRef.current : 1
       // The map behind the start panel is the one you play (only a used, other-mode or other-level map is replaced).
       const g = game.current
       if (statusRef.current !== 'idle' || g.mode !== rules || g.t > 0 || (mode === 'mazes' && g.wave !== lv)) game.current = newGame(rules, Math.random, lv)
@@ -434,21 +433,21 @@ export default function BugHunt() {
   const busy = status === 'run' || status === 'pause'
   const maze = mode === 'mazes'
   const camShown = cam && !reduce
-  // Maze: start over at level 1, or delete the saved level (asks first). Mouse clicks keep focus off them, so Enter
-  // still continues.
+  // Maze: delete the saved level (asks first; red). A mouse click keeps focus off it, so Enter still continues.
   const resetCp = () => {
     if (!window.confirm('Delete the saved checkpoint?')) return
     clearValue('bughuntLevel')
     setSaved(1)
   }
-  const link = 'text-xs underline-offset-2 transition-colors hover:underline'
-  const fromOne = (
-    <div className="mt-3 flex justify-center gap-4">
-      <button type="button" className={`${link} text-muted hover:text-ink`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => start(e, 1)}>
-        From level 1
-      </button>
-      {/* Red: it deletes the saved level. */}
-      <button type="button" className={`${link} text-danger hover:brightness-125`} onMouseDown={(e) => e.preventDefault()} onClick={resetCp}>
+  const resetLink = (
+    // py-2: a 32 px tap target; the margins keep the text where it was.
+    <div className="-mb-2 mt-1 flex justify-center">
+      <button
+        type="button"
+        className="px-2 py-2 text-xs text-danger underline-offset-2 transition-colors hover:underline hover:brightness-125"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={resetCp}
+      >
         Reset checkpoint
       </button>
     </div>
@@ -586,7 +585,7 @@ export default function BugHunt() {
                       <Button className="mt-4" onClick={start}>
                         {maze && saved > 1 ? `Retry level ${saved}` : 'Play again'}
                       </Button>
-                      {maze && saved > 1 && fromOne}
+                      {maze && saved > 1 && resetLink}
                       <p className="mt-2 text-xs text-muted">or press Enter</p>
                     </div>
                   ) : status === 'pause' ? (
@@ -615,7 +614,7 @@ export default function BugHunt() {
                           </Button>
                         )}
                       </div>
-                      {maze && saved > 1 && fromOne}
+                      {maze && saved > 1 && resetLink}
                       <p className="mt-2 text-xs text-muted">or press Enter</p>
                     </div>
                   )}

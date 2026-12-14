@@ -1,5 +1,12 @@
 # Changelog
 
+## [v2.11.1] : 2026-12-14
+
+- Bug hunt: "From level 1" removed; Reset checkpoint does it (bigger tap area).
+- Parkour: a first run no longer pops a fake "new best"; the home tile shows the best saved on leaving mid-run.
+- Surfer / Parkour: speed and crosshair hidden off a run (they sat under the panels on phones).
+- Jumper: Space on a focused Run button starts; the home demo no longer crashes now and then.
+
 ## [v2.11.0] : 2026-12-13
 
 - Surfer and Parkour: best distance saved (Surfer at the fall or End run, Parkour live as you go). Shown on the game page and the home tile.

@@ -115,11 +115,13 @@ export default function PulseRun() {
       const s = statusRef.current
       const isJump = JUMP_KEYS.includes(e.code)
       if (isJump || SLIDE_KEYS.includes(e.code)) {
+        // A focused button takes its own Space / Enter (no preventDefault: that would cancel its click).
+        if (s !== 'run' && e.target.closest?.('button')) return
         e.preventDefault() // Space / arrows would scroll the page
         if (e.repeat) return
         if (s === 'run') (isJump ? jump : slide)(true)
-        // A focused button takes its own Space; otherwise Space starts (idle) or runs again (over).
-        else if (isJump && !e.target.closest?.('button')) start()
+        // Space starts (idle) or runs again (over).
+        else if (isJump) start()
       } else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && s !== 'run' && !e.target.closest?.('button')) {
         e.preventDefault()
         start()
